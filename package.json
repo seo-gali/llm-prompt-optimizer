@@ -1,0 +1,17 @@
+{
+  "name": "llm-prompt-optimizer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.34.3+sha512.f2c531b08829d7be7f03c90addc266615f9c5477463e4bf1d275cb263ce9ea57cf0d5599110d94649a9bb3fed9f0b5efcea74a7016b61532a24cb9ad87860c1d",
+  "engines": { "node": ">=24.12.0" },
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "node scripts/build.mjs",
+    "start": "node --env-file-if-exists=.env server/dist/index.js",
+    "test": "node scripts/resources.mjs verify && node --test server/test/*.test.ts",
+    "verify:release": "node scripts/verify-release.mjs",
+    "resources:verify": "node scripts/resources.mjs verify-models"
+  },
+  "devDependencies": { "typescript": "7.0.2", "@types/node": "26.6.6", "playwright-core": "1.61.1" }
+}

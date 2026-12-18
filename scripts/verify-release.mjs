@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { hashFile, projectRoot, supportedModels } from '../server/src/resource-integrity.ts';
+import { runBrowserE2E } from '../tests/browser-e2e.js';
+
+const [option, student, ...extra] = process.argv.slice(2);
+if (option && (option !== '--student' || !supportedModels.includes(student) || extra.length)) {
+  console.error(`사용법: verify:release [--student <${supportedModels.join('|')}>]`);
+  process.exit(1);
+}
+
+const outputRoot = resolve(projectRoot, '.release-verification');
+await mkdir(outputRoot, { recursive: true });
+const output = await mkdtemp(join(outputRoot, 'run-'));
+const report = { startedAt: new Date().toISOString(), node: process.version, status: 'FAIL', steps: {}, calls: { openAI: 'disabled', ollama: 'not requested' } };
+const reportFile = join(output, 'report.json');
+let step = 'build';
+let server;
+let browser;
+try {
+  execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: projectRoot, stdio: 'inherit' });
+  report.steps.build = 'PASS';
+  report.artifacts = {};
+  for (const directory of ['client/dist', 'server/dist']) {
+    const entries = await readdir(resolve(projectRoot, directory), { recursive: true, withFileTypes: true });
+    for (const entry of entries.filter(entry => entry.isFile()).sort((a, b) => join(a.parentPath, a.name).localeCompare(join(b.parentPath, b.name)))) {
+      const path = join(entry.parentPath, entry.name);
+      report.artifacts[relative(projectRoot, path).split(sep).join('/')] = await hashFile(path);
+    }
+  }
+
+  step = 'http';
+  const { createApp } = await import('../server/dist/app.js');
+  const { readConfig } = await import('../server/dist/config.js');
+  const config = readConfig({ OLLAMA_BASE_URL: student ? process.env.OLLAMA_BASE_URL : undefined });
+  let useOllama = false;
+  const fetcher = (url, options) => {
+    if (useOllama) return fetch(url, options);
+    assert.equal(url.pathname, '/api/tags', '모의 HTTP 점검은 Ollama 모델 조회만 허용합니다.');
+    return Promise.resolve(Response.json({ models: supportedModels.map(name => ({ name })) }));
+  };
+  server = createApp(config, fetcher).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const get = path => fetch(`${origin}${path}`, { redirect: 'error', signal: AbortSignal.timeout(5_000) });
+  const home = await get('/');
+  assert.equal(home.status, 200);
+  assert.match(await home.text(), /<div id="root"><\/div>/);
+  const models = await get('/api/models');
+  assert.equal(models.status, 200);
+  assert.deepEqual(await models.json(), { models: supportedModels.map(id => ({ id, available: true })) });
+  report.steps.http = { result: 'PASS', root: home.status, models: models.status, ollama: 'mock' };
+
+  step = 'browser';
+  const { tooling } = JSON.parse(await readFile(resolve(projectRoot, 'resource-hashes.json'), 'utf8'));
+  const chrome = tooling.browser;
+  const executablePath = process.env.PROMPT_OPTIMIZER_CHROME || chrome.path;
+  const browserRoot = dirname(executablePath);
+  assert(chrome.files['chrome.exe'], '브라우저 실행 파일 해시 기록이 없습니다.');
+  const { 'chrome.exe': executableHash, ...browserFiles } = chrome.files;
+  assert(await hashFile(executablePath) === executableHash, `브라우저 SHA-256 불일치: ${executablePath} (${chrome.source})`);
+  for (const [file, expected] of Object.entries(browserFiles)) {
+    assert(await hashFile(resolve(browserRoot, file)) === expected, `브라우저 SHA-256 불일치: ${file} (${chrome.source})`);
+  }
+  const { chromium } = await import('playwright-core');
+  browser = await chromium.launch({ executablePath });
+  const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block' });
+  await context.route('**/*', route => new URL(route.request().url()).origin === origin
+    ? route.continue() : route.abort());
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  report.steps.browser = { ...await runBrowserE2E(page, origin), version: browser.version() };
+  await browser.close();
+  browser = undefined;
+
+  if (student) {
+    step = 'student';
+    useOllama = true;
+    report.calls.ollama = 'requested';
+    const listing = await get('/api/models');
+    assert.equal(listing.status, 200, '로컬 Ollama 모델 조회 실패');
+    assert((await listing.json()).models.some(model => model.id === student && model.available), `로컬 Ollama에 ${student} 모델이 없습니다.`);
+    const response = await fetch(`${origin}/api/student/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: student, prompt: '설명 없이 OK 한 단어만 답하세요.' }),
+      signal: AbortSignal.timeout(150_000),
+    });
+    const result = await response.json();
+    assert(response.ok, result.error?.message ?? `Student HTTP ${response.status}`);
+    assert(result.model === student && typeof result.output === 'string' && result.output.trim());
+    report.steps.student = { result: 'PASS', model: student, httpStatus: response.status, outputLength: result.output.length };
+    report.calls.ollama = 'live inference';
+  }
+  report.status = 'PASS';
+} catch (error) {
+  report.steps[step] = { result: 'FAIL', error: error.message };
+  console.error(`검증 실패 (${step}): ${error.message}`);
+} finally {
+  const closeResults = await Promise.allSettled([
+    browser?.close(),
+    server?.listening && new Promise((resolve, reject) => {
+      server.close(error => error ? reject(error) : resolve());
+      server.closeAllConnections();
+    }),
+  ]);
+  for (const close of closeResults) {
+    if (close.status === 'rejected') {
+      report.steps.cleanup = { result: 'FAIL', error: close.reason.message };
+      report.status = 'FAIL';
+    }
+  }
+  report.finishedAt = new Date().toISOString();
+  await writeFile(reportFile, `${JSON.stringify(report, null, 2)}\n`);
+  console.log(`검증 결과 ${report.status} ${reportFile}`);
+  if (report.status !== 'PASS') process.exitCode = 1;
+}
