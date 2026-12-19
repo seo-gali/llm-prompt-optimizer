@@ -27,6 +27,7 @@ try {
   await mkdir(cache, { recursive: true });
   assert(await realpath(cache) === cache, 'pnpm 캐시 경로가 변경되었습니다.');
   stage = await mkdtemp(join(cache, 'pnpm-run-'));
+  await writeFile(join(stage, '.owner'), String(process.pid), { flag: 'wx' });
   if (!existsSync(archive)) {
     const response = await fetch(tool.source, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
     assert(response.ok, `pnpm 배포 파일 HTTP ${response.status}: ${tool.source}`);

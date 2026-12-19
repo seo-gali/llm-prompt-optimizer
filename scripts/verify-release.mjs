@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { mkdir, mkdtemp, open, readFile, readdir, writeFile } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
+import { checkBrowser } from './browser.mjs';
 import { hashFile, projectRoot, supportedModels } from '../server/src/resource-integrity.ts';
 import { runBrowserE2E } from '../tests/browser-e2e.js';
 
-const [option, student, ...extra] = process.argv.slice(2);
+const withTests = process.argv[2] === '--with-tests';
+const [option, student, ...extra] = process.argv.slice(withTests ? 3 : 2);
 if (option && (option !== '--student' || !supportedModels.includes(student) || extra.length)) {
   console.error(`사용법: verify:release [--student <${supportedModels.join('|')}>]`);
   process.exit(1);
@@ -21,6 +23,24 @@ let step = 'build';
 let server;
 let browser;
 try {
+  if (withTests) {
+    step = 'tests';
+    execFileSync(process.execPath, ['scripts/resources.mjs', 'verify'], { cwd: projectRoot, stdio: 'inherit' });
+    const log = await open(join(output, 'tests.tap'), 'wx');
+    try {
+      execFileSync(process.execPath, ['--test', '--test-reporter=tap', 'server/test/*.test.ts'], {
+        cwd: projectRoot, stdio: ['ignore', log.fd, 'inherit'], timeout: 180_000,
+      });
+    } finally {
+      await log.close();
+    }
+    const results = await readFile(join(output, 'tests.tap'), 'utf8');
+    const passed = Number(results.match(/^# pass (\d+)/m)?.[1]);
+    assert(passed > 0, '통과한 테스트가 없습니다.');
+    report.steps.tests = { result: 'PASS', passed };
+    console.log('기존 테스트 통과', passed);
+    step = 'build';
+  }
   execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: projectRoot, stdio: 'inherit' });
   report.steps.build = 'PASS';
   report.artifacts = {};
@@ -57,14 +77,9 @@ try {
   step = 'browser';
   const { tooling } = JSON.parse(await readFile(resolve(projectRoot, 'resource-hashes.json'), 'utf8'));
   const chrome = tooling.browser;
-  const executablePath = process.env.PROMPT_OPTIMIZER_CHROME || chrome.path;
-  const browserRoot = dirname(executablePath);
-  assert(chrome.files['chrome.exe'], '브라우저 실행 파일 해시 기록이 없습니다.');
-  const { 'chrome.exe': executableHash, ...browserFiles } = chrome.files;
-  assert(await hashFile(executablePath) === executableHash, `브라우저 SHA-256 불일치: ${executablePath} (${chrome.source})`);
-  for (const [file, expected] of Object.entries(browserFiles)) {
-    assert(await hashFile(resolve(browserRoot, file)) === expected, `브라우저 SHA-256 불일치: ${file} (${chrome.source})`);
-  }
+  const executablePath = await checkBrowser(chrome, message => {
+    throw new Error(`브라우저 ${message} (${chrome.source})`);
+  });
   const { chromium } = await import('playwright-core');
   browser = await chromium.launch({ executablePath });
   const context = await browser.newContext({ acceptDownloads: true, serviceWorkers: 'block' });

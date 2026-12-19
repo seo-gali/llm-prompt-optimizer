@@ -11,7 +11,15 @@
     "start": "node --env-file-if-exists=.env server/dist/index.js",
     "test": "node scripts/resources.mjs verify && node --test server/test/*.test.ts",
     "verify:release": "node scripts/verify-release.mjs",
-    "resources:verify": "node scripts/resources.mjs verify-models"
+    "resources:verify": "node scripts/resources.mjs verify-models",
+    "env:check": "node scripts/checks.mjs env",
+    "resources:diff": "node scripts/checks.mjs diff",
+    "verify:all": "node scripts/verify-release.mjs --with-tests",
+    "git:check": "node scripts/git-workflow.mjs check",
+    "git:publish": "node scripts/git-workflow.mjs publish",
+    "clean:temp": "node scripts/clean-temp.mjs",
+    "report:generate": "node scripts/report.mjs report",
+    "handoff:generate": "node scripts/report.mjs handoff"
   },
   "devDependencies": { "typescript": "7.0.2", "@types/node": "26.6.6", "playwright-core": "1.61.1" }
 }

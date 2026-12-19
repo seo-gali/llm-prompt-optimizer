@@ -63,3 +63,26 @@
 2. 코드 수정 후 `node scripts/pnpm.mjs run verify:release`를 실행한다. 의존성 검증 → 클라이언트·서버 빌드 → 루프백 임시 포트에서 빌드본 기동 → `/`와 `/api/models` 확인 → 모의 API로 브라우저 E2E → 서버·브라우저 종료 순으로 실행한다. 단계가 실패하면 종료 코드는 0이 아니며 `.release-verification/run-*/report.json`에 실패 단계, 검사 결과, 빌드 산출물 SHA-256을 남긴다.
 3. 로컬 Ollama에 허용된 모델이 설치되어 있고 실추론 검증이 필요한 경우 `node scripts/pnpm.mjs run verify:release --student granite4.2:3b`를 실행한다. 실행 중인 Ollama에서 지정한 모델만 검사하며, 앱의 모델 원본과 API digest 검증을 거친다. 실추론 결과는 모의 E2E와 별도로 기록한다. 자동화에서 OpenAI 유료 API는 호출하지 않는다.
 4. 검증된 빌드본을 직접 확인할 때는 `node scripts/pnpm.mjs start`로 실행하고 `http://127.0.0.1:3001`에 접속한다. 코드 수정 중에는 `node scripts/pnpm.mjs run dev`를 사용한다. 이 절차의 실행 대상은 로컬 앱이며 외부 공개 배포와 Git push는 별도 지시가 필요하다.
+
+## 7. 상황별 작업 자동화
+
+프로젝트 루트에서 아래 명령을 실행한다. 매번 8개를 전부 실행할 필요는 없다. 설치 전에는 6절의 설치 절차를 우선한다.
+
+| 상황 | 실행 명령 | 확인할 결과 |
+|---|---|---|
+| 새 환경에 설치한 뒤, 서버 기동 실패 또는 모델 목록 오류가 있을 때 | `node scripts/pnpm.mjs run env:check` | Node.js, pnpm, Chrome, 의존성, API·Vite 포트, 로컬 Ollama 연결과 허용 Student 설치 여부. 이미 사용 중인 포트와 Ollama 연결 실패는 종료 코드 1로 표시한다. |
+| 설치·실행 시 해시가 다르거나 외부 도구가 업데이트됐을 때 | `node scripts/pnpm.mjs run resources:diff` | 잠금 파일·워크스페이스, pnpm, 설치된 의존성, 기록된 Chrome 및 세 모델 파일을 대조한다. 일부 모델만 설치된 경우에도 누락을 보고한다. 차이가 있으면 출처와 버전을 검토한다. |
+| 수정 후 회귀 테스트·빌드·E2E를 함께 확인할 때 | `node scripts/pnpm.mjs run verify:all` | 기존 서버 테스트 후 6절의 릴리스 검증을 수행한다. `.release-verification/run-*/tests.tap`과 `report.json`에서 실패 원인을 확인한다. 실추론이 필요하면 같은 명령 끝에 `--student granite4.2:3b`를 붙인다. |
+| 커밋 대상을 검토하거나 인수인계 전에 변경 범위를 확인할 때 | `node scripts/pnpm.mjs run git:check` | 현재 브랜치·origin, 변경 및 스테이징 파일, 민감 파일명·토큰 패턴, 공백 오류, 두 pnpm 파일의 LF 규칙과 SHA-256을 확인한다. 원격 HEAD 비교가 필요하면 `--remote`를 붙인다. 패턴 검사 후에도 실제 diff와 새 파일을 검토한다. |
+| 사용자가 커밋과 푸시를 요청했고 대상 파일을 확정했을 때 | `node scripts/pnpm.mjs run git:publish "변경 요약" AGENTS.md scripts/report.mjs` | 예시 메시지와 파일을 실제 값으로 바꾼다. 아래 게시 절차를 따른다. |
+| pnpm 실행이 비정상 종료되어 임시 폴더가 남았을 때 | `node scripts/pnpm.mjs run clean:temp` | 먼저 후보를 확인한다. 정리할 때 `--apply`를 붙인다. `.release-tools/pnpm-run-*` 중 실행기가 기록한 소유 PID가 종료된 폴더만 지운다. 소유자 미확인 폴더, 배포 파일 캐시, 검증 증거는 보존한다. |
+| 작업 결과·실패 단계·미실행 항목을 정리할 때 | `node scripts/pnpm.mjs run report:generate` | 현재 변경 파일(깨끗하면 마지막 커밋 파일)과 가장 최근 종료된 검증 결과를 `.release-verification/report-*/report.md`에 기록한다. |
+| 다음 세션이나 ChatGPT에 작업을 넘길 때 | `node scripts/pnpm.mjs run handoff:generate` | 위 결과와 다음 작업 지침을 `.release-verification/handoff-*/handoff.md`에 작성한다. 기존 `CHATGPT-HANDOFF.md`와 함께 읽는다. |
+
+### 실행 순서와 실패 대응
+
+1. 환경이 달라졌을 때 `env:check`를 실행한다. 해시 문제는 `resources:diff`로 조사한다. pnpm 배포 파일 자체의 검증에서 중단되면 Node.js 내장 기능만 사용하는 `node scripts/checks.mjs diff`로 진단한다. 해시 일치를 위해 기준 기록을 자동 갱신하지 않는다. `.gitattributes`에서 `pnpm-lock.yaml`과 `pnpm-workspace.yaml`의 줄바꿈을 LF로 유지한다.
+2. 로컬 작업은 수정 → `verify:all` → 필요 시 `report:generate` 순서로 진행한다. 모의 검증은 Ollama가 꺼져 있어도 실행할 수 있다. 실추론은 설치와 무결성이 확인된 모델로 실행한다.
+3. 게시할 때는 수정 → `git:check --remote` → 변경 내용 검토 → `git:publish` 순서로 진행한다. 게시 명령에 통합 검증이 포함되어 있어 직전에 `verify:all`을 별도로 실행할 필요가 없다. 인수는 커밋 메시지 뒤에 루트 기준 파일 경로를 하나씩 적는다. 경로 구분자는 `/`를 쓰고 공백이 있으면 따옴표로 묶는다. 삭제·이름 변경 시 이전 경로도 포함한다.
+4. 게시 명령은 현재 브랜치와 origin의 동일 브랜치가 같은 커밋에서 시작하고 지정 목록이 전체 변경 파일과 일치할 때 사용한다. 다른 작업이 섞였으면 게시를 중단하고 작업 범위를 분리한다. 검증 후 변경을 다시 확인하고 지정 파일만 커밋·푸시한 뒤 원격 해시를 비교한다. 푸시 실패 시 `git status --short --branch`, `git log -1`, `git ls-remote origin refs/heads/main`으로 확인한다. 다른 브랜치에서는 main을 실제 브랜치명으로 바꾼다. 로컬 커밋이 이미 생성됐으면 원격 상태와 승인 범위를 확인한 뒤 해당 커밋의 푸시만 재시도한다.
+5. 임시 폴더가 남으면 `clean:temp`로 확인·정리한다. 결과 보고 또는 인수인계 문서는 실행마다 별도 폴더에 생성한다. 생성 시각과 검증 시각을 구별하고 검증 이후 변경된 내용, 별도 진단 결과와 미검증 항목을 전달 전에 확인한다.
