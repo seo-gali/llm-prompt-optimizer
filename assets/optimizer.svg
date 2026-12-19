@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480" fill="none" role="img" aria-labelledby="title">
+<title id="title">프롬프트 창과 정리된 답변을 들고 있는 로봇</title>
+<defs>
+  <linearGradient id="sky" x2=".7" y2="1"><stop stop-color="#d8e8ff"/><stop offset="1" stop-color="#ecf5ff"/></linearGradient>
+  <radialGradient id="shell" cx=".34" cy=".22" r=".82">
+    <stop stop-color="#fff"/><stop offset=".54" stop-color="#f7fcff"/><stop offset=".83" stop-color="#d1e1ff"/><stop offset="1" stop-color="#92aff0"/>
+  </radialGradient>
+  <linearGradient id="glass" x2=".25" y2="1">
+    <stop stop-color="#34559c"/><stop offset=".35" stop-color="#162e69"/><stop offset="1" stop-color="#0b193f"/>
+  </linearGradient>
+  <linearGradient id="cobalt" x2=".38" y2="1">
+    <stop stop-color="#80c2ff"/><stop offset=".34" stop-color="#407aff"/><stop offset=".8" stop-color="#2150e5"/><stop offset="1" stop-color="#1736b3"/>
+  </linearGradient>
+  <linearGradient id="console" x2=".88" y2="1">
+    <stop stop-color="#6da9ff"/><stop offset=".44" stop-color="#407bff"/><stop offset="1" stop-color="#2042e5"/>
+  </linearGradient>
+  <linearGradient id="mint" x2=".4" y2="1"><stop stop-color="#6ef5d9"/><stop offset="1" stop-color="#00b69d"/></linearGradient>
+  <linearGradient id="card" x2=".2" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#eef5ff"/></linearGradient>
+  <filter id="float" x="-40%" y="-50%" width="190%" height="220%" color-interpolation-filters="sRGB">
+    <feDropShadow dx="1" dy="17" stdDeviation="14" flood-color="#2146b5" flood-opacity=".19"/>
+    <feDropShadow dx="0" dy="4" stdDeviation="3" flood-color="#365cc1" flood-opacity=".1"/>
+  </filter>
+  <filter id="blur" x="-60%" y="-200%" width="220%" height="500%"><feGaussianBlur stdDeviation="14"/></filter>
+  <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
+    <feGaussianBlur stdDeviation="4" result="light"/><feMerge><feMergeNode in="light"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+  <path id="star" d="M0-22C3-6 6-3 22 0 6 3 3 6 0 22-3 6-6 3-22 0-6-3-3-6 0-22Z"/>
+</defs>
+<circle cx="335" cy="239" r="202" fill="url(#sky)"/>
+<ellipse cx="331" cy="248" rx="284" ry="135" transform="rotate(-24 331 248)" stroke="#8cb7fc" stroke-width="1.8" stroke-dasharray="5 7"/>
+<ellipse cx="318" cy="427" rx="188" ry="13" fill="#87abff" opacity=".37" filter="url(#blur)"/>
+<circle cx="535" cy="80" r="7" fill="url(#cobalt)"/>
+<circle cx="123" cy="396" r="8" fill="#91bbff"/>
+<g transform="rotate(8 355 196)">
+  <path d="M358 99V57" stroke="#7d9edb" stroke-width="10"/>
+  <path d="M355 87V61" stroke="white" stroke-width="3"/>
+  <circle cx="358" cy="50" r="17" fill="url(#cobalt)"/>
+  <ellipse cx="353" cy="43" rx="6" ry="4" fill="white" opacity=".68"/>
+  <g filter="url(#float)">
+    <path d="M284 274Q355 237 430 273Q466 295 433 365Q404 421 350 418Q289 415 268 346Q254 300 284 274Z" fill="url(#shell)"/>
+    <ellipse cx="354" cy="277" rx="68" ry="25" fill="#82a2de"/>
+    <rect x="215" y="149" width="53" height="85" rx="26" fill="url(#cobalt)"/>
+    <rect x="231" y="84" width="258" height="194" rx="88" fill="url(#shell)" stroke="#f9fdff" stroke-width="3"/>
+    <path d="M250 132Q274 91 332 94H397" stroke="white" stroke-width="6" stroke-linecap="round"/>
+    <rect x="461" y="147" width="47" height="83" rx="23" fill="url(#cobalt)" stroke="#c8dfff" stroke-width="3"/>
+    <rect x="474" y="158" width="26" height="60" rx="13" fill="#82b9ff" opacity=".65"/>
+    <rect x="243" y="121" width="209" height="132" rx="62" fill="#a4bdea" stroke="#fff" stroke-width="3"/>
+    <rect x="247" y="126" width="200" height="122" rx="58" fill="url(#glass)"/>
+    <path d="M260 170Q271 133 311 133H380Q419 133 434 163Q374 146 322 165T260 170" fill="white" opacity=".1"/>
+    <g filter="url(#glow)" fill="#81f2ff">
+      <rect x="291" y="166" width="17" height="35" rx="8.5"/>
+      <rect x="376" y="166" width="17" height="35" rx="8.5"/>
+      <path d="M326 205Q341 222 357 205" stroke="#83f5ff" stroke-width="6" stroke-linecap="round" fill="none"/>
+    </g>
+    <path d="M282 209h12m96 0h12" stroke="#979dff" stroke-width="6" stroke-linecap="round"/>
+  </g>
+</g>
+<g filter="url(#float)" transform="rotate(-9 185 295)">
+  <rect x="67" y="203" width="244" height="169" rx="24" fill="#2347d0"/>
+  <rect x="64" y="196" width="244" height="169" rx="24" fill="url(#console)" stroke="#a8d6ff" stroke-width="2.5"/>
+  <path d="M65 238H307" stroke="#fff" stroke-opacity=".35" stroke-width="1.5"/>
+  <g fill="#fff"><circle cx="87" cy="217" r="5"/><circle cx="104" cy="217" r="5" opacity=".72"/><circle cx="121" cy="217" r="5" opacity=".48"/></g>
+  <g stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M98 267L120 285 98 303M136 305H166"/>
+    <path d="M98 335H224" stroke-width="7" opacity=".45"/>
+    <path d="M242 335H268" stroke-width="7" opacity=".25"/>
+  </g>
+  <ellipse cx="66" cy="304" rx="22" ry="32" fill="url(#shell)" transform="rotate(-14 66 304)"/>
+</g>
+<g transform="rotate(8 463 337)" filter="url(#float)">
+  <path d="M382 286H546Q568 286 568 309V378Q568 401 546 401H418L393 421Q385 427 386 415L387 401H382Q359 401 359 379V309Q359 286 382 286" fill="#a1bffa"/>
+  <path d="M382 278H546Q568 278 568 301V370Q568 393 546 393H418L393 413Q385 419 386 407L387 393H382Q359 393 359 371V301Q359 278 382 278" fill="url(#card)" stroke="#fff" stroke-width="3"/>
+  <circle cx="400" cy="319" r="19" fill="url(#mint)"/>
+  <path d="M391 319L398 326 409 312" stroke="white" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M438 313H531M438 330H504M389 360H487" stroke="#aec7f6" stroke-width="8" stroke-linecap="round"/>
+  <path d="M438 313H531" stroke="#5f8bf7" stroke-width="8" stroke-linecap="round"/>
+  <ellipse cx="565" cy="351" rx="21" ry="30" fill="url(#shell)" transform="rotate(16 565 351)"/>
+</g>
+<g fill="url(#cobalt)">
+  <use href="#star" transform="translate(160 128) scale(1.32)"/>
+  <use href="#star" transform="translate(192 98) scale(.64)"/>
+  <use href="#star" transform="translate(565 223) scale(.82)"/>
+</g>
+<use href="#star" transform="translate(520 235) scale(.56)" fill="#61b7fe"/>
+<use href="#star" transform="translate(265 411) scale(.68)" fill="#50cebf"/>
+</svg>
