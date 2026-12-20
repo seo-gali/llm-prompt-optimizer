@@ -1,5 +1,7 @@
 # LLM Prompt Optimizer
 
+**[프로젝트 소개와 사용 방법 보기](https://seo-gali.github.io/llm-prompt-optimizer/)**
+
 같은 Ollama 모델로 **프롬프트 수정 전후의 답변을 나란히 비교**하고 마음에 드는 프롬프트를 저장하세요.
 
 ![회의 메모를 요약한 답변과 담당자별 할 일·기한·미정 사항으로 정리한 답변을 나란히 보여 주는 비교 화면](assets/prompt-comparison.png)
