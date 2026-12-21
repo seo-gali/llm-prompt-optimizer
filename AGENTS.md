@@ -86,3 +86,37 @@
 3. 게시할 때는 수정 → `git:check --remote` → 변경 내용 검토 → `git:publish` 순서로 진행한다. 게시 명령에 통합 검증이 포함되어 있어 직전에 `verify:all`을 별도로 실행할 필요가 없다. 인수는 커밋 메시지 뒤에 루트 기준 파일 경로를 하나씩 적는다. 경로 구분자는 `/`를 쓰고 공백이 있으면 따옴표로 묶는다. 삭제·이름 변경 시 이전 경로도 포함한다.
 4. 게시 명령은 현재 브랜치와 origin의 동일 브랜치가 같은 커밋에서 시작하고 지정 목록이 전체 변경 파일과 일치할 때 사용한다. 다른 작업이 섞였으면 게시를 중단하고 작업 범위를 분리한다. 검증 후 변경을 다시 확인하고 지정 파일만 커밋·푸시한 뒤 원격 해시를 비교한다. 푸시 실패 시 `git status --short --branch`, `git log -1`, `git ls-remote origin refs/heads/main`으로 확인한다. 다른 브랜치에서는 main을 실제 브랜치명으로 바꾼다. 로컬 커밋이 이미 생성됐으면 원격 상태와 승인 범위를 확인한 뒤 해당 커밋의 푸시만 재시도한다.
 5. 임시 폴더가 남으면 `clean:temp`로 확인·정리한다. 결과 보고 또는 인수인계 문서는 실행마다 별도 폴더에 생성한다. 생성 시각과 검증 시각을 구별하고 검증 이후 변경된 내용, 별도 진단 결과와 미검증 항목을 전달 전에 확인한다.
+
+## 8. GitHub Pages 소개 페이지 배포
+
+[공개 소개 페이지](https://seo-gali.github.io/llm-prompt-optimizer/)는 사용 방법과 예시 화면을 보여 준다. 실제 프롬프트 실행에는 로컬 앱과 Ollama가 필요하다. Pages에서는 Express 서버가 실행되지 않는다.
+
+### 게시 설정과 파일 역할
+
+[저장소 설정 → Pages](https://github.com/seo-gali/llm-prompt-optimizer/settings/pages)의 **Build and deployment**에서 **Deploy from a branch → main → /(root)** 를 선택한다. 처음 설정하거나 값을 바꿀 때 **Save**를 누른다. 이미 같은 값이면 다시 저장할 필요가 없다. 여기서는 게시할 폴더까지 선택하며 GitHub가 그 안의 시작 파일을 찾는다.
+
+| 파일 | 역할 |
+|---|---|
+| [index.html](index.html) | 저장소 루트에 있는 소개 페이지의 시작 파일. HTML, 스타일, 화면 전환 코드가 들어 있다. |
+| [assets/](assets/) | 소개 그림과 단계별 화면 이미지. 프로젝트 주소 아래에서도 열리도록 `assets/optimizer.svg`처럼 상대 경로를 쓴다. |
+| [.nojekyll](.nojekyll) | GitHub Pages에 Jekyll 변환을 건너뛰도록 알리는 빈 파일. Jekyll은 Markdown과 템플릿 등을 HTML로 만드는 도구다. 여기서는 완성된 HTML을 그대로 게시하므로 이 파일을 루트에 0바이트로 유지한다. |
+| [client/index.html](client/index.html) | 로컬 React 앱을 시작하는 Vite 파일. 소개 페이지를 수정할 때는 루트의 `index.html`을 편집한다. |
+
+브랜치에서 게시해도 GitHub가 배포를 자동으로 실행하므로 **Actions**에 `pages-build-deployment`가 표시된다. `.nojekyll`을 두어도 이 과정은 유지된다. 현재 소개 페이지에는 별도 빌드가 필요 없어 직접 작성한 워크플로 파일이 없다. [GitHub 게시 방식 안내](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)와 [시작 파일 및 Jekyll 설정](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)을 참고한다.
+
+### 수정부터 공개 확인까지
+
+1. 루트 `index.html`을 브라우저로 열어 그림과 네 단계의 화면 전환을 확인한다. 루트가 게시 대상이므로 `.env`, API 키, 개인 데이터가 담긴 화면이나 로그가 커밋에 포함되지 않도록 검토한다.
+2. 사용자가 게시를 요청한 경우에만 7절에 따라 변경 파일을 검토하고 `main`에 푸시한다. 이후 [Actions 실행 목록](https://github.com/seo-gali/llm-prompt-optimizer/actions)에서 해당 커밋을 찾아 `build`와 `deploy`가 모두 성공했는지 확인한다.
+3. README 상단의 소개 링크에서 첫 화면과 네 단계 이미지를 확인한다. HTML과 이미지의 HTTP 200 응답을 확인하고 5절에 따라 수신한 파일의 SHA-256을 해당 커밋의 원본과 대조한다. 결과에 커밋, 실행 링크, 공개 주소와 검증 결과를 남긴다.
+
+### 문제별 확인 순서
+
+| 증상 | 확인할 내용 |
+|---|---|
+| 시작 파일을 선택할 수 없음 | 게시 위치가 `main`의 `/(root)`인지, 해당 커밋의 루트에 소문자 `index.html`이 있는지 확인한다. |
+| 페이지가 404로 열림 | 주소에 `/llm-prompt-optimizer/`가 포함됐는지 확인한다. Pages 설정과 해당 커밋의 배포 상태를 차례로 확인한다. |
+| `build` 성공 후 `deploy` 시간 초과 | 실패한 단계의 로그와 [GitHub 서비스 상태](https://www.githubstatus.com/)를 확인한다. 더 최신 배포가 성공했으면 이전 실행을 재시도하지 않는다. 재배포가 승인된 경우 최신 대상 실행에서 **Re-run failed jobs**를 선택하고 공개 주소를 다시 확인한다. |
+| 그림만 보이지 않음 | 이미지가 커밋에 포함됐는지 확인하고 파일명 대소문자와 상대 경로를 대조한다. `/assets/…`는 프로젝트 경로를 건너뛴다. |
+
+이 저장소의 [a2973ca 실행](https://github.com/seo-gali/llm-prompt-optimizer/actions/runs/50524731485)에서는 빌드가 끝난 뒤 배포가 시간 초과로 중단됐다. `.nojekyll`을 추가한 [e8cbd9e 실행](https://github.com/seo-gali/llm-prompt-optimizer/actions/runs/50624191469)은 성공했다. 두 실행 기록만으로는 시간 초과의 원인을 Jekyll로 특정할 수 없다.
