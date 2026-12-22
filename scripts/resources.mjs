@@ -1,4 +1,4 @@
-import { supportedModels, verifyDependencies, verifyOllamaModel } from '../server/src/resource-integrity.ts';
+import { recordedModels, verifyDependencies, verifyOllamaModel } from '../server/src/resource-integrity.ts';
 
 try {
   const command = process.argv[2];
@@ -8,7 +8,7 @@ try {
   }
   console.log(`의존성 SHA-256 검증 통과: ${await verifyDependencies()}개 파일`);
   if (command === 'verify-models') {
-    for (const model of supportedModels) {
+    for (const model of Object.keys(await recordedModels())) {
       await verifyOllamaModel(model);
       console.log(`모델 SHA-256 검증 통과: ${model}`);
     }

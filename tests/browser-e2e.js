@@ -1,11 +1,12 @@
 export async function runBrowserE2E(page, origin) {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
-  const modelIds = ['qwen3.5:4b', 'qwen2.5-coder:7b', 'granite4.2:3b'];
+  const modelIds = ['qwen3.5:4b', 'qwen2.5-coder:7b', 'granite4.2:3b', 'team/custom-model:latest'];
   const calls = { student: [], teacher: [] };
   let studentError = null;
   let teacherError = null;
   let modelError = null;
   let available = true;
+  let heldRequest;
   let output = '첫 번째 응답: 사용자가 평가할 실제 텍스트';
   const errors = [];
   const onPageError = (error) => errors.push(error.message);
@@ -19,6 +20,10 @@ export async function runBrowserE2E(page, origin) {
       response = modelError ?? { models: modelIds.map((id) => ({ id, available })) };
     } else if (path === '/api/student/run') {
       calls.student.push(body);
+      if (body.prompt === '느린 답변 중지') {
+        heldRequest = route;
+        return;
+      }
       await new Promise((resolve) => setTimeout(resolve, 80));
       response = studentError ?? { model: body.model, output };
     } else if (path === '/api/prompts/revise') {
@@ -36,6 +41,31 @@ export async function runBrowserE2E(page, origin) {
     assert(await page.locator('#student-model option').count() === modelIds.length, 'Student 모델 수');
     assert(!await page.locator('#student-model').innerText().then((text) => text.includes('embedding')), '임베딩 제외');
     assert(await page.getByRole('button', { name: 'Student 실행', exact: true }).isDisabled(), '빈 입력 차단');
+    await page.getByLabel('최초 프롬프트').fill('느린 답변 중지');
+    await page.getByRole('button', { name: 'Student 실행', exact: true }).click();
+    await page.getByRole('timer').filter({ hasText: /[1-9]\d*초 경과/ }).waitFor();
+    const card = page.getByRole('region', { name: 'Student 작업 진행 상황' });
+    assert(await card.getByRole('listitem').count() === 4, '로컬 실행 4단계');
+    assert((await card.innerText()).includes(modelIds[0]), '실행 카드의 선택 모델');
+    const themes = new Set();
+    for (const [width, colorScheme] of [[320, 'dark'], [1280, 'light']]) {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.setViewportSize({ width, height: 900 });
+      const layout = await card.evaluate(el => ({
+        background: getComputedStyle(el).backgroundColor,
+        fits: el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth,
+      }));
+      themes.add(layout.background);
+      assert(layout.fits, '진행 카드 가로 넘침 ' + width);
+    }
+    assert(themes.size === 2, '시스템 밝기 설정 반영');
+    assert(await page.getByLabel('최초 프롬프트').isDisabled(), '실행 중 입력 잠금');
+    await page.getByRole('button', { name: '실행 중지' }).click();
+    await page.getByRole('status').filter({ hasText: '실행을 중지했습니다' }).waitFor();
+    assert(await card.getAttribute('data-state') === 'stopped', '중지 위치 표시');
+    await heldRequest.abort();
+    assert(await page.getByLabel('최초 프롬프트').inputValue() === '느린 답변 중지', '중지 후 최초 입력 유지');
+    assert(await page.getByRole('article').count() === 0 && calls.teacher.length === 0, '중지 후 결과와 Teacher 호출 없음');
     for (const model of modelIds) {
       await page.getByLabel('Student 모델', { exact: true }).selectOption(model);
       await page.getByLabel('최초 프롬프트').fill('요청한 작업만 수행하세요.');
@@ -94,6 +124,7 @@ export async function runBrowserE2E(page, origin) {
     studentError = { status: 504, error: { code: 'UPSTREAM_TIMEOUT', message: 'Ollama Student 호출 시간이 초과되었습니다.' } };
     await page.getByRole('button', { name: '같은 Student로 재실행' }).click();
     await page.getByRole('alert').filter({ hasText: 'Ollama Student' }).waitFor();
+    assert(await card.getAttribute('data-state') === 'failed', '실패 위치 표시');
     assert(await page.getByLabel('현재 편집 프롬프트').inputValue() === edited, 'Student 오류 시 편집 유지');
     assert((await page.getByRole('article', { name: '현재 결과', exact: true }).innerText()).includes(output), 'Student 오류 시 결과 유지');
     studentError = null;
@@ -118,12 +149,21 @@ export async function runBrowserE2E(page, origin) {
     await page.waitForFunction(() => ![...document.querySelectorAll('button')].find((el) => el.textContent === '모델 새로고침').disabled);
     await page.getByLabel('최초 프롬프트').fill('모델 없음');
     assert(await page.getByRole('button', { name: 'Student 실행', exact: true }).isDisabled(), '모델 미설치 실행 차단');
+    modelIds.length = 0;
+    await page.getByRole('button', { name: '모델 새로고침' }).click();
+    await page.waitForFunction(() => document.querySelector('#student-model').options.length === 1);
+    assert(await page.locator('#student-model').isDisabled(), '빈 목록에서 선택 차단');
+    available = true;
+    modelIds.push('new-local:v3');
+    await page.getByRole('button', { name: '모델 새로고침' }).click();
+    await page.waitForFunction(() => document.querySelector('#student-model').value === 'new-local:v3');
+    assert(await page.getByRole('button', { name: 'Student 실행', exact: true }).isEnabled(), '새 모델 동적 선택');
     modelError = { status: 503, error: { code: 'SERVICE_UNAVAILABLE', message: 'Ollama 연결 실패' } };
     await page.getByRole('button', { name: '모델 새로고침' }).click();
     await page.getByRole('alert').filter({ hasText: 'Ollama 모델 조회' }).waitFor();
     assert(await page.getByLabel('최초 프롬프트').inputValue() === '모델 없음', '연결 오류 시 입력 유지');
     assert(errors.length === 0, `브라우저 예외: ${errors.join(', ')}`);
-    return { result: 'PASS', mode: '모든 API 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: ['세 모델 최초 실행/만족 Teacher 0회', '명시적 수정/중복 차단', '편집/복사/UTF-8 TXT', 'Teacher 429·Student 타임아웃 보존', '동일 Student 재실행/비교', '모델 미설치·연결 오류', '320/375/768/1440px 가로 오버플로 없음'] };
+    return { result: 'PASS', mode: '모든 API 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: ['작업 카드 4단계·밝은/어두운 테마·중지/실패 상태', '경과 시간·중지·입력 보존', '기존·신규 모델 최초 실행/만족 Teacher 0회', '명시적 수정/중복 차단', '편집/복사/UTF-8 TXT', 'Teacher 429·Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록·새 모델 탐색·연결 오류', '320/375/768/1440px 가로 오버플로 없음'] };
   } finally {
     await page.unroute(`${origin}/api/**`, handler);
     page.off('pageerror', onPageError);

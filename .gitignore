@@ -9,5 +9,6 @@ coverage/
 client/.vite/
 .release-tools/
 .release-verification/
+.model-hashes/
 .pnpm-store/
 docs/

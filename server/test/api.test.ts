@@ -13,7 +13,9 @@ const student = { model: 'qwen3.5:4b' as const, prompt: '원래 작업' };
 const revision = { ...student, studentOutput: '직전 결과', feedback: '요구한 내용만 반영' };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const testDigest = 'a'.repeat(64);
-const tags = { models: ['qwen3.5:4b', 'qwen2.5-coder:7b', 'granite4.2:3b', 'qwen3-embedding:0.6b'].map(name => ({ name, digest: testDigest })) };
+const tags = { models: ['qwen3.5:4b', 'qwen2.5-coder:7b', 'granite4.2:3b', 'qwen3-embedding:0.6b'].map(name => ({
+  name, digest: testDigest, capabilities: name.includes('embedding') ? ['embedding'] : name.startsWith('granite') ? ['completion', 'thinking'] : ['completion'],
+})) };
 const teacherResponse = (text = '수정된 작업', status = 'completed') => ({
   id: 'resp_test', object: 'response', status,
   output: [{ type: 'message', id: 'msg_test', role: 'assistant', status: 'completed', content: [{ type: 'output_text', text, annotations: [] }] }],
@@ -64,7 +66,7 @@ test('Student first / Teacher on demand / 동일 Student 재실행, 공식 SDK �
     const rerun = await post(base, '/student/run', { ...student, prompt: '사용자가 편집한 수정안' });
     assert.equal(rerun.status, 200);
     const chat = calls.at(-1)!;
-    assert.deepEqual(chat.body, { model: student.model, messages: [{ role: 'user', content: '사용자가 편집한 수정안' }], stream: false });
+    assert.deepEqual(chat.body, { model: student.model, messages: [{ role: 'user', content: '사용자가 편집한 수정안' }], stream: true });
     assert.equal(calls.filter((call) => call.url.includes('openai.com')).length, 1);
   });
 });
@@ -73,7 +75,7 @@ test('잘못된 입력, 초과 길이, JSON·본문 제한과 외부 출처 차�
   let calls = 0;
   await withApi(async () => { calls++; throw new Error('업스트림 접근 금지'); }, async (base) => {
     const invalid = [
-      { ...student, model: 'qwen3-embedding:0.6b' }, { ...student, prompt: ' ' },
+      { ...student, model: '../outside:tag' }, { ...student, prompt: ' ' },
       { ...student, prompt: 'x'.repeat(8001) }, { ...student, url: 'https://untrusted.example' },
     ];
     for (const body of invalid) assert.equal((await post(base, '/student/run', body)).status, 400);
@@ -193,7 +195,8 @@ test('속성: 진행 중인 Teacher 요청의 추가 호출을 모두 차단하�
 });
 
 test('서버 설정: 로컬 URL만 허용, 키 누락·예시값 허용, 오류에 값 비노출', () => {
-  for (const url of ['https://untrusted.example', 'http://192.168.0.2:11434', 'http://user:password@localhost', 'http://localhost/path', 'http://127.0.0.1?query=1']) {
+  const credentialUrl = Object.assign(new URL('http://localhost'), { username: 'user', password: 'password' }).href;
+  for (const url of ['https://untrusted.example', 'http://192.168.0.2:11434', credentialUrl, 'http://localhost/path', 'http://127.0.0.1?query=1']) {
     assert.throws(() => readConfig({ OLLAMA_BASE_URL: url }), /OLLAMA_BASE_URL/);
   }
   for (const port of ['0', '65536', 'wrong']) assert.throws(() => readConfig({ PORT: port }), /PORT/);
@@ -207,7 +210,7 @@ test('속성: 설치·원본 검증·digest 일치 조건이 모두 참일 때�
     for (const digest of [testDigest, 'b'.repeat(64), '', undefined]) {
       let chatCalls = 0;
       await withApi(async (url) => {
-        if (String(url).endsWith('/api/tags')) return json({ models: installed ? [{ name: student.model, digest }] : [] });
+        if (String(url).endsWith('/api/tags')) return json({ models: installed ? [{ name: student.model, digest, capabilities: ['completion'] }] : [] });
         chatCalls++;
         return json({ done: true, message: { content: '검증 성공' } });
       }, async (base) => {

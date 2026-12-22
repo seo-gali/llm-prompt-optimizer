@@ -28,8 +28,9 @@ test('속성: 문자열 필드는 trim 후 경계 안의 값만 받고 다른 �
     assert.equal(revisionRequest.safeParse({ ...base, [extra]: 'x' }).success, false);
     assert.equal(studentRequest.safeParse({ model, prompt: 'x', [extra]: 'x' }).success, false);
   }
-  for (const id of ['granite4.2:3b', 'qwen3.5:4b', 'qwen2.5-coder:7b', '', 'qwen3-embedding:0.6b', 'granite4.2:3b ']) {
-    const allowed = ['granite4.2:3b', 'qwen3.5:4b', 'qwen2.5-coder:7b'].includes(id);
+  const validIds = ['granite4.2:3b', 'qwen3.5:4b', 'qwen2.5-coder:7b', 'my-team/custom:v1', 'qwen4:35b-a3b'];
+  for (const id of [...validIds, '', 'model:cloud', '../model:1', 'model:../x', 'granite4.2:3b ']) {
+    const allowed = validIds.includes(id);
     assert.equal(studentRequest.safeParse({ model: id, prompt: 'x' }).success, allowed);
     assert.equal(revisionRequest.safeParse({ ...base, model: id }).success, allowed);
   }

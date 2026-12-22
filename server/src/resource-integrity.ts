@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { createHash, hash } from 'node:crypto';
-import { open, readFile, readdir, realpath } from 'node:fs/promises';
+import { mkdir, open, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import type { ProgressHandler } from '../../shared/student-progress.js';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const modelDirectory = () => process.env.OLLAMA_MODELS || resolve(homedir(), '.ollama/models');
-export const supportedModels = ['qwen3.5:4b', 'qwen2.5-coder:7b', 'granite4.2:3b'] as const;
+export function isModelId(id: string) {
+  return id.length <= 255 && /^(?:[a-z0-9_][a-z0-9_.-]*\/){0,2}[a-z0-9_][a-z0-9_.-]*:[a-z0-9_][a-z0-9_.-]*$/i.test(id)
+    && !id.includes('./') && !id.includes('.:') && !id.endsWith('.') && !/[:-]cloud$/i.test(id);
+}
 const portable = (path: string) => path.split(sep).join('/');
 
 type Fingerprint = { kind: 'file' | 'link'; sha256: string };
@@ -28,7 +32,8 @@ export function hashBytes(bytes: Uint8Array | string) {
   return hash('sha256', bytes, 'hex');
 }
 
-export async function hashFile(path: string) {
+export async function hashFile(path: string, signal?: AbortSignal, onBytes?: (bytes: number) => void) {
+  signal?.throwIfAborted();
   const file = await open(path);
   try {
     const { size } = await file.stat();
@@ -37,12 +42,27 @@ export async function hashFile(path: string) {
       let offset = 0;
       while (offset < bytes.length) {
         const { bytesRead } = await file.read(bytes, offset, bytes.length - offset, offset);
-        if (!bytesRead) return hashBytes(bytes.subarray(0, offset));
+        if (!bytesRead) {
+          const digest = hashBytes(bytes.subarray(0, offset));
+          onBytes?.(offset);
+          return digest;
+        }
         offset += bytesRead;
       }
     }
     const digest = createHash('sha256');
-    for await (const chunk of file.createReadStream({ start: 0, highWaterMark: 1024 ** 2, autoClose: false })) digest.update(chunk);
+    // 대용량 모델은 다음 블록을 읽는 동안 현재 블록 해시 계산
+    let current = Buffer.allocUnsafe(2 ** 21);
+    let next = Buffer.allocUnsafe(current.length);
+    let read = await file.read(current);
+    while (read.bytesRead) {
+      signal?.throwIfAborted();
+      const pending = file.read(next);
+      digest.update(current.subarray(0, read.bytesRead));
+      onBytes?.(read.bytesRead);
+      read = await pending;
+      [current, next] = [next, current];
+    }
     return digest.digest('hex');
   } finally {
     await file.close();
@@ -110,16 +130,22 @@ export async function verifyDependencies(root = projectRoot) {
   return Object.keys(actual).length;
 }
 
-export async function modelFiles(model: string, directory = modelDirectory()) {
-  assert(supportedModels.includes(model as typeof supportedModels[number]), '허용되지 않은 Student 모델');
+export async function modelFiles(model: string, directory = modelDirectory(), requireLocalWeights = false) {
+  assert(isModelId(model), '잘못된 Student 모델 ID');
   const [name, tag] = model.split(':');
-  const manifest = `manifests/registry.ollama.ai/library/${name}/${tag}`;
+  const parts = name.split('/');
+  const registry = parts.length === 3 ? parts.shift()! : 'registry.ollama.ai';
+  const repository = parts.length === 1 ? 'library/' + name : parts.join('/');
+  const manifest = `manifests/${registry}/${repository}/${tag}`;
   const bytes = await readFile(await within(directory, manifest));
   const data = JSON.parse(bytes.toString('utf8')) as {
     config: { digest: string };
     layers: { digest: string; mediaType?: string }[];
   };
   assert(data.config && Array.isArray(data.layers), `Ollama manifest 형식 오류: ${model}`);
+  if (requireLocalWeights) {
+    assert(data.layers.some(layer => layer.mediaType === 'application/vnd.ollama.image.model'), '로컬 모델 가중치 없음');
+  }
   const files: Record<string, string> = { [manifest]: hashBytes(bytes) };
   for (const item of [data.config, ...data.layers]) {
     assert(typeof item.digest === 'string' && /^sha256:[a-f0-9]{64}$/.test(item.digest), `Ollama blob 해시 형식 오류: ${model}`);
@@ -128,24 +154,88 @@ export async function modelFiles(model: string, directory = modelDirectory()) {
   // Ollama can report the digest of the registry manifest embedded as a layer.
   const registryManifest = data.layers.find((layer) => layer.mediaType === 'application/vnd.docker.distribution.manifest.v2+json');
   return {
-    source: `https://registry.ollama.ai/v2/library/${name}/manifests/${tag}`,
+    source: `https://${registry}/v2/${repository}/manifests/${tag}`,
     files,
     apiDigest: registryManifest?.digest.slice(7) ?? files[manifest],
   };
 }
 
-export async function verifyModelFiles(files: Record<string, string>, directory: string) {
+export async function verifyModelFiles(files: Record<string, string>, directory: string, signal?: AbortSignal,
+  report?: ProgressHandler, stage: 'registering' | 'verifying' = 'verifying') {
+  let total = 0;
+  let checked = 0;
+  let percent = 0;
+  if (report) {
+    report({ stage, percent });
+    for (const path of Object.keys(files)) total += (await stat(await within(directory, path))).size;
+  }
+  function update(bytes: number) {
+    checked += bytes;
+    const next = Math.min(99, Math.floor(100 * checked / Math.max(1, total)));
+    if (next > percent) {
+      percent = next;
+      report?.({ stage, percent });
+    }
+  }
   for (const [path, expected] of Object.entries(files)) {
     assert(/^[a-f0-9]{64}$/.test(expected), `잘못된 해시 기록: ${path}`);
-    assert(await hashFile(await within(directory, path)) === expected, `Ollama 리소스 해시 불일치: ${path}`);
+    assert(await hashFile(await within(directory, path), signal, report ? update : undefined) === expected, `Ollama 리소스 해시 불일치: ${path}`);
   }
+  report?.({ stage, percent: 100 });
 }
 
-export async function verifyOllamaModel(model: string, root = projectRoot, directory = modelDirectory(), reportedDigest?: string) {
-  const record = await hashes(root);
-  const expected = record.models[model];
+const pinName = (id: string) => hashBytes(id.toLowerCase()) + '.json';
+
+export async function recordedModels(root = projectRoot) {
+  const { models } = await hashes(root);
+  const directory = resolve(root, '.model-hashes');
+  const files = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  });
+  for (const file of files.filter(name => name.endsWith('.json'))) {
+    const path = await within(root, resolve(directory, file));
+    const pin = JSON.parse(await readFile(path, 'utf8'));
+    assert(typeof pin.id === 'string' && isModelId(pin.id) && file === pinName(pin.id) && pin.algorithm === 'SHA-256' && pin.resource?.files, '로컬 모델 해시 기록 오류');
+    assert(!Object.hasOwn(models, pin.id), '중복 모델 해시 기록');
+    models[pin.id] = pin.resource;
+  }
+  return models;
+}
+
+export async function registerAndVerifyModel(model: string, reportedDigest?: string, signal?: AbortSignal, report?: ProgressHandler) {
+  assert(isModelId(model) && reportedDigest && /^[a-f0-9]{64}$/.test(reportedDigest), '모델 ID 또는 digest 오류');
+  const directory = modelDirectory();
+  const models = await recordedModels();
+  if (!Object.hasOwn(models, model)) {
+    assert(!Object.keys(models).some(id => id.toLowerCase() === model.toLowerCase()), '모델 이름 대소문자 불일치');
+    const { apiDigest, ...resource } = await modelFiles(model, directory, true);
+    const manifest = Object.keys(resource.files).find(path => path.startsWith('manifests/'))!;
+    assert([apiDigest, resource.files[manifest]].includes(reportedDigest), '신규 모델 digest 불일치');
+    await verifyModelFiles(resource.files, directory, signal, report, 'registering');
+    if (reportedDigest !== resource.files[manifest]) {
+      const path = await within(directory, 'blobs/sha256-' + reportedDigest);
+      const bytes = await readFile(path);
+      assert(hashBytes(bytes) === reportedDigest, '내장 manifest 해시 불일치');
+      const registry = JSON.parse(bytes.toString('utf8'));
+      for (const entry of [registry.config, ...registry.layers]) {
+        assert(resource.files['blobs/' + entry.digest.replace(':', '-')] === entry.digest.slice(7), '내장 manifest 구성 불일치');
+      }
+    }
+    const store = resolve(projectRoot, '.model-hashes');
+    await mkdir(store, { recursive: true });
+    const path = resolve(await within(projectRoot, store), pinName(model));
+    const pin = { id: model, recordedAt: new Date().toISOString(), algorithm: 'SHA-256', reportedDigest, resource };
+    await writeFile(path, JSON.stringify(pin, null, 2) + '\n', { flag: 'wx' });
+  }
+  return verifyOllamaModel(model, projectRoot, directory, reportedDigest, signal, report);
+}
+
+export async function verifyOllamaModel(model: string, root = projectRoot, directory = modelDirectory(), reportedDigest?: string,
+  signal?: AbortSignal, report?: ProgressHandler) {
+  const expected = (await recordedModels(root))[model];
   assert(expected, `모델 해시 기록 없음: ${model}`);
-  await verifyModelFiles(expected.files, directory);
+  await verifyModelFiles(expected.files, directory, signal, report);
   const { apiDigest, ...actual } = await modelFiles(model, directory);
   assert.deepEqual(actual, expected, `모델 리소스 목록 불일치: ${model}`);
   const localManifest = Object.keys(actual.files).find((path) => path.startsWith('manifests/'))!;

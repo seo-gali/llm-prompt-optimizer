@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import { getModels, revisePrompt, runStudent, type ModelId, type StudentModel, type StudentResult } from './api';
 import StudentForm from './components/StudentForm';
 import ResultComparison from './components/ResultComparison';
+import type { StudentRun } from './components/StudentRunCard';
 import RevisionPanel from './components/RevisionPanel';
 
 export default function App() {
   const [models, setModels] = useState<StudentModel[]>([]);
   const [loadingModels, setLoadingModels] = useState(true);
-  const [model, setModel] = useState<ModelId>('qwen3.5:4b');
+  const [model, setModel] = useState<ModelId>('');
   const [initialPrompt, setInitialPrompt] = useState('');
   const [currentPrompt, setCurrentPrompt] = useState('');
   const [current, setCurrent] = useState<StudentResult | null>(null);
@@ -20,6 +21,8 @@ export default function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const inFlight = useRef(false);
+  const studentRequest = useRef<AbortController | null>(null);
+  const [studentRun, setStudentRun] = useState<StudentRun | null>(null);
   const modelsInFlight = useRef(false);
 
   async function refreshModels() {
@@ -32,10 +35,11 @@ export default function App() {
       setModels(data.models);
       if (!current && !data.models.some((item) => item.id === model && item.available)) {
         const first = data.models.find((item) => item.available);
-        if (first) setModel(first.id);
+        setModel(first?.id ?? '');
       }
     } catch (cause) {
       setModels([]);
+      if (!current) setModel('');
       setError(`Ollama 모델 조회: ${message(cause)}`);
     } finally {
       modelsInFlight.current = false;
@@ -65,7 +69,28 @@ export default function App() {
     const selected = current?.model ?? model;
     if (!prompt || prompt.length > 8000) return;
     void perform('Ollama Student 실행', async () => {
-      const result = await runStudent(selected, prompt);
+      const controller = new AbortController();
+      studentRequest.current = controller;
+      const started = Date.now();
+      setStudentRun({ model: selected, started, status: 'running', progress: { stage: 'checking' } });
+      let result;
+      try {
+        result = await runStudent(selected, prompt, controller.signal, progress => {
+          setStudentRun({ model: selected, started, status: 'running', progress });
+        });
+        controller.signal.throwIfAborted();
+      } catch (cause) {
+        const status = controller.signal.aborted ? 'stopped' : 'failed';
+        const ended = Date.now();
+        setStudentRun(run => run && { ...run, status, ended });
+        if (!controller.signal.aborted) throw cause;
+        setNotice('Student 실행을 중지했습니다. 입력과 이전 결과는 그대로 남아 있습니다.');
+        return;
+      } finally {
+        studentRequest.current = null;
+      }
+      setStudentRun({ model: selected, started, ended: Date.now(), status: 'done',
+        progress: { stage: 'generating', characters: Array.from(result.output).length } });
       setPrevious(current);
       setCurrent({ ...result, prompt });
       setCurrentPrompt(prompt);
@@ -87,10 +112,11 @@ export default function App() {
 
   function newTask() {
     if (inFlight.current || modelsInFlight.current) return;
+    setStudentRun(null);
     setInitialPrompt(''); setCurrentPrompt(''); setCurrent(null); setPrevious(null);
     setFeedback(''); setTeacherModel(null); setDecision('pending');
     setError(''); setNotice('새 작업을 시작했습니다.');
-    setModel(models.find((item) => item.available)?.id ?? 'qwen3.5:4b');
+    setModel(models.find((item) => item.available)?.id ?? '');
   }
 
   const exportPrompt = current ? currentPrompt : initialPrompt;
@@ -118,7 +144,8 @@ export default function App() {
       {error && <div className="error-banner" role="alert">{error}</div>}
       <div className="workspace-grid">
         <StudentForm models={models} model={model} prompt={initialPrompt} busy={!!busy} locked={!!current} loadingModels={loadingModels} onModel={setModel} onPrompt={setInitialPrompt} onRun={() => run()} onRefresh={() => void refreshModels()} />
-        <ResultComparison previous={previous} current={current} />
+        <ResultComparison previous={previous} current={current} run={studentRun}
+          onStop={() => studentRequest.current?.abort()} />
       </div>
       {current && <section className="decision-panel" aria-label="결과 평가">
         <div><h2>{decision === 'satisfied' ? '현재 결과를 확정했습니다.' : '이 결과가 작업 목적에 맞나요?'}</h2><p className="hint">응답의 적합성과 개선 여부는 직접 판단하세요.</p></div>

@@ -1,30 +1,82 @@
 import { z } from 'zod';
 import { ApiError } from '../errors.ts';
-import { studentModels, type StudentRequest } from '../schemas/requests.ts';
-import { verifyOllamaModel } from '../resource-integrity.ts';
+import type { StudentRequest } from '../schemas/requests.ts';
+import { isModelId, registerAndVerifyModel } from '../resource-integrity.ts';
+import type { ProgressHandler } from '../../../shared/student-progress.js';
 
-const tagsResponse = z.object({ models: z.array(z.object({ name: z.string(), digest: z.string().optional() })) });
-const chatResponse = z.object({
-  done: z.literal(true),
-  message: z.object({ content: z.string().trim().min(1) }),
+const metadata = z.object({
+  capabilities: z.array(z.string()).optional(),
+  remote_host: z.string().optional(),
+  remote_model: z.string().optional(),
+});
+const tag = metadata.extend({ name: z.string(), digest: z.string().optional() });
+const tagsResponse = z.object({ models: z.array(tag) });
+const chatChunk = z.object({
+  done: z.boolean(),
+  message: z.object({ content: z.string(), thinking: z.string().optional() }),
+  error: z.never().optional(),
 });
 
-export type ModelVerifier = (model: string, reportedDigest?: string) => Promise<string>;
+// Ollama NDJSON 수신. 완료된 답변만 앱에 전달.
+async function readAnswer(response: Response, refresh: () => void, report?: ProgressHandler) {
+  const invalid = () => new ApiError(502, 'UPSTREAM_ERROR', 'Ollama 답변이 비어 있거나 끝까지 도착하지 않았습니다.');
+  if (!response.body) throw invalid();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let pending = '';
+  let output = '';
+  let characters = 0;
+  let lastUpdate = -Infinity;
+  function consume(line: string) {
+    if (!line.trim()) return false;
+    const part = chatChunk.safeParse(JSON.parse(line));
+    if (!part.success) throw invalid();
+    const { content, thinking } = part.data.message;
+    if (content || thinking) refresh();
+    output += content;
+    if (report && content) {
+      characters += Array.from(content).length;
+      const now = performance.now();
+      if (now - lastUpdate >= 200) {
+        report({ stage: 'generating', characters });
+        lastUpdate = now;
+      }
+    }
+    return part.data.done;
+  }
+  for await (const bytes of response.body) {
+    pending += decoder.decode(bytes, { stream: true });
+    let end;
+    while ((end = pending.indexOf('\n')) !== -1) {
+      const done = consume(pending.slice(0, end));
+      pending = pending.slice(end + 1);
+      if (done) {
+        if (!output.trim()) throw invalid();
+        return output.trim();
+      }
+    }
+  }
+  if (!consume(pending + decoder.decode()) || !output.trim()) throw invalid();
+  return output.trim();
+}
+
+export type ModelVerifier = typeof registerAndVerifyModel;
 
 export function createOllamaClient(
-  baseUrl: string, fetcher: typeof fetch = fetch, timeoutMs = 120_000,
-  verifyModel: ModelVerifier = (model, digest) => verifyOllamaModel(model, undefined, undefined, digest),
+  baseUrl: string, fetcher: typeof fetch = fetch, timeoutMs?: number,
+  verifyModel: ModelVerifier = registerAndVerifyModel,
 ) {
-  async function request(path: string, body?: StudentRequest) {
+  async function request(path: string, body?: Record<string, unknown>, cancel?: AbortSignal, report?: ProgressHandler) {
+    const chat = path === '/api/chat';
+    const watchdog = new AbortController();
+    const wait = timeoutMs ?? (chat ? 240_000 : 15_000);
+    const timer = setTimeout(() => watchdog.abort(), wait);
+    const signal = cancel ? AbortSignal.any([watchdog.signal, cancel]) : watchdog.signal;
     try {
       const response = await fetcher(new URL(path, baseUrl), {
         method: body ? 'POST' : 'GET',
         headers: body ? { 'Content-Type': 'application/json' } : undefined,
-        body: body ? JSON.stringify({
-          model: body.model, messages: [{ role: 'user', content: body.prompt }], stream: false,
-          think: body.model === 'granite4.2:3b' ? false : undefined,
-        }) : undefined,
-        signal: AbortSignal.timeout(timeoutMs),
+        body: body ? JSON.stringify(body) : undefined,
+        signal,
         redirect: 'error',
       });
       if (!response.ok) {
@@ -33,44 +85,72 @@ export function createOllamaClient(
         }
         throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama가 요청을 처리하지 못했습니다.');
       }
+      if (chat) return await readAnswer(response, () => timer.refresh(), report);
       return await response.json();
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) {
-        throw new ApiError(504, 'UPSTREAM_TIMEOUT', 'Ollama Student 호출 시간이 초과되었습니다.');
+      if (watchdog.signal.aborted || (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name))) {
+        const reason = chat ? 'Ollama에서 답변 생성이 진행되지 않았습니다.' : 'Ollama가 모델 조회에 응답하지 않았습니다.';
+        throw new ApiError(504, 'UPSTREAM_TIMEOUT', `${Math.ceil(wait / 1000)}초 동안 ${reason} Ollama 상태를 확인한 뒤 다시 실행해 주세요.`);
       }
       if (error instanceof SyntaxError) {
         throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama 응답 형식이 올바르지 않습니다.');
       }
       throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Ollama에 연결할 수 없습니다. 실행 상태를 확인해 주세요.');
+    } finally {
+      clearTimeout(timer);
     }
   }
 
-  async function installedModels() {
-    const parsed = tagsResponse.safeParse(await request('/api/tags'));
+  async function installedModels(cancel?: AbortSignal) {
+    const parsed = tagsResponse.safeParse(await request('/api/tags', undefined, cancel));
     if (!parsed.success) throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama 모델 목록이 올바르지 않습니다.');
-    return parsed.data.models;
+    return parsed.data.models.filter(item => isModelId(item.name) && !item.remote_host && !item.remote_model);
+  }
+
+  async function capabilities(item: z.infer<typeof tag>, cancel?: AbortSignal) {
+    if (item.capabilities?.length) return item.capabilities;
+    const info = metadata.safeParse(await request('/api/show', { model: item.name }, cancel));
+    if (!info.success || info.data.remote_host || info.data.remote_model) return [];
+    return info.data.capabilities ?? [];
   }
 
   async function models() {
-    const installed = new Set((await installedModels()).map((model) => model.name));
-    return studentModels.map((id) => ({ id, available: installed.has(id) }));
+    const result = [];
+    for (const item of await installedModels()) {
+      const features: string[] = await capabilities(item).catch(() => []);
+      if (features.includes('completion')) {
+        result.push({ id: item.name, available: /^[a-f0-9]{64}$/.test(item.digest ?? '') });
+      }
+    }
+    return result;
   }
 
-  async function run(input: StudentRequest) {
-    const installed = (await installedModels()).find((model) => model.name === input.model);
+  async function run(input: StudentRequest, cancel?: AbortSignal, report?: ProgressHandler) {
+    report?.({ stage: 'checking' });
+    const installed = (await installedModels(cancel)).find((model) => model.name === input.model);
     if (!installed) {
       throw new ApiError(404, 'MODEL_NOT_FOUND', 'Ollama에 선택한 Student 모델이 없습니다.');
     }
+    const features = await capabilities(installed, cancel);
+    if (!features.includes('completion')) {
+      throw new ApiError(400, 'INVALID_INPUT', '텍스트를 생성할 수 있는 로컬 Ollama 모델을 선택해 주세요.');
+    }
+    cancel?.throwIfAborted();
     let verifiedHash: string;
-    try { verifiedHash = await verifyModel(input.model, installed.digest); }
+    try { verifiedHash = await verifyModel(input.model, installed.digest, cancel, report); }
     catch { throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Student 모델 원본 파일의 해시 검증에 실패했습니다. 서버의 리소스 기록과 모델 저장소를 확인해 주세요.'); }
-    if (!verifiedHash || installed.digest !== verifiedHash) {
+    cancel?.throwIfAborted();
+    const latest = (await installedModels(cancel)).find(item => item.name === input.model);
+    if (!verifiedHash || installed.digest !== verifiedHash || latest?.digest !== verifiedHash) {
       throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Ollama API의 Student 모델 해시가 검증한 원본과 다릅니다. 추론 요청을 중단했습니다.');
     }
-    const parsed = chatResponse.safeParse(await request('/api/chat', input));
-    if (!parsed.success) throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama Student 응답이 비어 있거나 올바르지 않습니다.');
-    return { model: input.model, output: parsed.data.message.content };
+    report?.({ stage: 'waiting' });
+    const output = await request('/api/chat', {
+      model: input.model, messages: [{ role: 'user', content: input.prompt }], stream: true,
+      think: features.includes('thinking') ? false : undefined,
+    }, cancel, report);
+    return { model: input.model, output };
   }
 
   return { models, run };

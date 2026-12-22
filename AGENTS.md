@@ -14,8 +14,8 @@
 - 프로젝트명: **LLM Prompt Optimizer**.
 - 목적: **하위 LLM 프롬프트 최적화**.
 - 최초 실행은 **로컬 Ollama Student**. Teacher 선행 호출 금지.
-- Student: `qwen3.5:4b`, `qwen2.5-coder:7b`, `granite4.2:3b`(사용자 요청에 따른 시험용)만 허용.
-- `qwen3-embedding:0.6b`는 임베딩용이므로 Student 실행 제외.
+- Student는 Ollama가 로컬에 설치된 것으로 보고하고 `completion` 기능을 제공하는 모델에서 선택한다. 모델 이름을 코드에 고정하지 않는다.
+- `/api/tags`에 기능 정보가 없으면 `/api/show`에서 확인한다. 임베딩 전용 모델, 원격 모델, 생성 기능을 확인할 수 없는 모델은 제외한다. 실행 시 설치 상태와 기능을 다시 확인한다.
 - Teacher: 외부 OpenAI API. 사용자 개선 요청 시에만 호출.
 - 결과 평가는 사용자가 직접 수행. 자동 평가·자동 최적화 금지.
 - Teacher 수정안은 사용자 확인 후 같은 Student에서 재실행. 자동 재실행 금지.
@@ -28,6 +28,7 @@
 - OpenAI 키는 서버에서만 관리하고 `.env`를 Git에 포함하지 않는다.
 - Ollama URL은 서버 설정값으로만 관리; 사용자 입력 URL을 그대로 요청하지 않는다.
 - Ollama 및 OpenAI 요청에 타임아웃 적용. Teacher SDK 자동 재시도 비활성화.
+- Student의 로컬 모델 검증과 Ollama 응답 대기를 구분한다. Ollama 생성 진행 시 4분의 대기 시간을 갱신한다. 완료된 답변만 반환하고 중지·실패 시 프롬프트와 직전 결과를 유지한다.
 - 중복 제출 방지; Teacher 요청은 명시적 사용자 동작으로만 발생.
 - Teacher에는 현재 프롬프트, 모델 ID, 직전 결과, 피드백만 전달.
 - 사용자 입력을 Teacher 고정 지침과 분리.
@@ -39,7 +40,7 @@
 
 ## 4. 검증 및 보고
 
-- 작업 전 로컬 환경·기존 파일·Ollama 모델 상태 확인.
+- 작업 전 기존 파일 상태 확인. 로컬 환경은 달라졌을 때, Ollama 모델 상태는 실추론이 필요할 때 확인.
 - Student 실행 성공 및 Teacher 미호출 경로 확인.
 - 개선 요청에 한해서 Teacher 호출되는지 확인.
 - Teacher 수정안 편집 후 동일 Student 재실행 확인.
@@ -53,7 +54,9 @@
 - 최초 사용을 포함하여 설치·실행·불러오기·참조 전에 실제 리소스의 해시를 다시 계산하고 기록된 값과 일치하는지 반드시 검증한다. PowerShell 파일 해시 계산은 `Get-FileHash -LiteralPath <대상 파일> -Algorithm SHA256`을 사용한다.
 - 해시 기록이 없거나 값이 불일치하거나 검증할 수 없으면 해당 리소스의 사용을 중단하고 대상·출처·실패 사유를 보고한다. 검증 실패를 통과시키기 위해 기록된 해시를 자동으로 덮어쓰지 않는다.
 - 리소스 갱신 시 출처와 변경 내용을 확인한 뒤 새 해시를 기록하고 사용 전에 다시 검증한다. 제공자가 신뢰 가능한 경로로 공개한 해시가 있으면 최초 수신 시에도 대조한다. 해시 일치는 출처의 신뢰성이나 실행 권한을 대신하지 않으며 기존 승인·보안 경계를 유지한다.
-- 이 프로젝트의 외부 실행 리소스 기준은 `resource-hashes.json`에 기록한다. `node scripts/pnpm.mjs run resources:verify`로 의존성 및 모델 원본을 대조한다. 개발·빌드·테스트·서버 시작은 의존성 검증 후 수행하며, Student 추론은 모델 원본과 Ollama API의 모델 digest 검증 후에만 요청한다.
+- 공통 실행 리소스 기준은 `resource-hashes.json`에 기록한다. 개발·빌드·테스트·서버 시작은 의존성 검증 후 수행한다.
+- 기존 기록에 없는 모델은 첫 실행 시 로컬 manifest, 모든 blob의 SHA-256과 Ollama digest를 대조한다. 통과한 모델은 `.model-hashes/`에 모델별 JSON으로 출처·ID·시각·경로·해시를 최초 한 번 기록한다. 개인 모델 정보가 담기므로 이 폴더는 Git에서 제외하고 보존한다.
+- 첫 실행을 포함해 추론 전마다 원본을 기록과 다시 대조하고 Ollama의 digest가 그대로인지 확인한다. 기존 기록과 다르면 중단한다. 기록 삭제나 덮어쓰기로 검증을 우회하지 않는다. `node scripts/pnpm.mjs run resources:verify`는 설치된 의존성과 두 위치에 기록된 모델 전체를 검사하므로 미설치 모델이 있으면 실패할 수 있다.
 
 ## 6. 수정 후 검증과 로컬 빌드 실행
 
@@ -61,7 +64,7 @@
 
 1. 최초 설치 또는 의존성 변경 후 `node scripts/pnpm.mjs install`을 실행한다. 로컬 pnpm 저장소에 모든 패키지가 있으면 `node scripts/pnpm.mjs install --offline`을 사용할 수 있다. 설치 스크립트는 고정 pnpm 배포 파일과 잠금 파일·워크스페이스 설정의 해시를 비교하고, 잠금 파일을 고정한 채 패키지 설치 스크립트를 비활성화하여 설치한 다음 실제 파일을 대조한다.
 2. 코드 수정 후 `node scripts/pnpm.mjs run verify:release`를 실행한다. 의존성 검증 → 클라이언트·서버 빌드 → 루프백 임시 포트에서 빌드본 기동 → `/`와 `/api/models` 확인 → 모의 API로 브라우저 E2E → 서버·브라우저 종료 순으로 실행한다. 단계가 실패하면 종료 코드는 0이 아니며 `.release-verification/run-*/report.json`에 실패 단계, 검사 결과, 빌드 산출물 SHA-256을 남긴다.
-3. 로컬 Ollama에 허용된 모델이 설치되어 있고 실추론 검증이 필요한 경우 `node scripts/pnpm.mjs run verify:release --student granite4.2:3b`를 실행한다. 실행 중인 Ollama에서 지정한 모델만 검사하며, 앱의 모델 원본과 API digest 검증을 거친다. 실추론 결과는 모의 E2E와 별도로 기록한다. 자동화에서 OpenAI 유료 API는 호출하지 않는다.
+3. 로컬 Ollama에 `completion` 기능을 제공하는 모델이 설치되어 있고 실추론 검증이 필요한 경우 `node scripts/pnpm.mjs run verify:release --student <설치된 모델:태그>`를 실행한다(예: `granite4.2:3b`). 실행 중인 Ollama에서 지정한 모델만 검사하며, 앱의 모델 원본과 API digest 검증을 거친다. 실추론 결과는 모의 E2E와 별도로 기록한다. 자동화에서 OpenAI 유료 API는 호출하지 않는다.
 4. 검증된 빌드본을 직접 확인할 때는 `node scripts/pnpm.mjs start`로 실행하고 `http://127.0.0.1:3001`에 접속한다. 코드 수정 중에는 `node scripts/pnpm.mjs run dev`를 사용한다. 이 절차의 실행 대상은 로컬 앱이며 외부 공개 배포와 Git push는 별도 지시가 필요하다.
 
 ## 7. 상황별 작업 자동화
@@ -70,8 +73,8 @@
 
 | 상황 | 실행 명령 | 확인할 결과 |
 |---|---|---|
-| 새 환경에 설치한 뒤, 서버 기동 실패 또는 모델 목록 오류가 있을 때 | `node scripts/pnpm.mjs run env:check` | Node.js, pnpm, Chrome, 의존성, API·Vite 포트, 로컬 Ollama 연결과 허용 Student 설치 여부. 이미 사용 중인 포트와 Ollama 연결 실패는 종료 코드 1로 표시한다. |
-| 설치·실행 시 해시가 다르거나 외부 도구가 업데이트됐을 때 | `node scripts/pnpm.mjs run resources:diff` | 잠금 파일·워크스페이스, pnpm, 설치된 의존성, 기록된 Chrome 및 세 모델 파일을 대조한다. 일부 모델만 설치된 경우에도 누락을 보고한다. 차이가 있으면 출처와 버전을 검토한다. |
+| 새 환경에 설치한 뒤, 서버 기동 실패 또는 모델 목록 오류가 있을 때 | `node scripts/pnpm.mjs run env:check` | Node.js, pnpm, Chrome, 의존성, API·Vite 포트, 로컬 Ollama 연결과 사용 가능한 Student 설치 여부. 이미 사용 중인 포트와 Ollama 연결 실패는 종료 코드 1로 표시한다. |
+| 설치·실행 시 해시가 다르거나 외부 도구가 업데이트됐을 때 | `node scripts/pnpm.mjs run resources:diff` | 잠금 파일·워크스페이스, pnpm, 설치된 의존성, 기록된 Chrome 및 공통·로컬 모델 파일을 대조한다. 일부 모델만 설치된 경우에도 누락을 보고한다. 차이가 있으면 출처와 버전을 검토한다. |
 | 수정 후 회귀 테스트·빌드·E2E를 함께 확인할 때 | `node scripts/pnpm.mjs run verify:all` | 기존 서버 테스트 후 6절의 릴리스 검증을 수행한다. `.release-verification/run-*/tests.tap`과 `report.json`에서 실패 원인을 확인한다. 실추론이 필요하면 같은 명령 끝에 `--student granite4.2:3b`를 붙인다. |
 | 커밋 대상을 검토하거나 인수인계 전에 변경 범위를 확인할 때 | `node scripts/pnpm.mjs run git:check` | 현재 브랜치·origin, 변경 및 스테이징 파일, 민감 파일명·토큰 패턴, 공백 오류, 두 pnpm 파일의 LF 규칙과 SHA-256을 확인한다. 원격 HEAD 비교가 필요하면 `--remote`를 붙인다. 패턴 검사 후에도 실제 diff와 새 파일을 검토한다. |
 | 사용자가 커밋과 푸시를 요청했고 대상 파일을 확정했을 때 | `node scripts/pnpm.mjs run git:publish "변경 요약" AGENTS.md scripts/report.mjs` | 예시 메시지와 파일을 실제 값으로 바꾼다. 아래 게시 절차를 따른다. |
@@ -118,5 +121,3 @@
 | 페이지가 404로 열림 | 주소에 `/llm-prompt-optimizer/`가 포함됐는지 확인한다. Pages 설정과 해당 커밋의 배포 상태를 차례로 확인한다. |
 | `build` 성공 후 `deploy` 시간 초과 | 실패한 단계의 로그와 [GitHub 서비스 상태](https://www.githubstatus.com/)를 확인한다. 더 최신 배포가 성공했으면 이전 실행을 재시도하지 않는다. 재배포가 승인된 경우 최신 대상 실행에서 **Re-run failed jobs**를 선택하고 공개 주소를 다시 확인한다. |
 | 그림만 보이지 않음 | 이미지가 커밋에 포함됐는지 확인하고 파일명 대소문자와 상대 경로를 대조한다. `/assets/…`는 프로젝트 경로를 건너뛴다. |
-
-이 저장소의 [a2973ca 실행](https://github.com/seo-gali/llm-prompt-optimizer/actions/runs/50524731485)에서는 빌드가 끝난 뒤 배포가 시간 초과로 중단됐다. `.nojekyll`을 추가한 [e8cbd9e 실행](https://github.com/seo-gali/llm-prompt-optimizer/actions/runs/50624191469)은 성공했다. 두 실행 기록만으로는 시간 초과의 원인을 Jekyll로 특정할 수 없다.

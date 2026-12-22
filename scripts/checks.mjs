@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { parseEnv } from 'node:util';
-import { dependencyFiles, hashFile, modelDirectory, supportedModels, verifyDependencies, verifyModelFiles } from '../server/src/resource-integrity.ts';
+import { dependencyFiles, hashFile, modelDirectory, recordedModels, verifyDependencies, verifyModelFiles } from '../server/src/resource-integrity.ts';
 import { checkBrowser } from './browser.mjs';
 
 const record = JSON.parse(await readFile('resource-hashes.json', 'utf8'));
@@ -40,12 +40,7 @@ async function inspectResources() {
     }
     return Object.keys(actual).length + '개 조사';
   });
-  for (const model of supportedModels) {
-    const info = record.models[model];
-    if (!info) {
-      failure('해시 기록 없음 ' + model);
-      continue;
-    }
+  for (const [model, info] of Object.entries(await recordedModels())) {
     for (const [name, digest] of Object.entries(info.files)) {
       try {
         await verifyModelFiles({ [name]: digest }, modelDirectory());
@@ -82,7 +77,7 @@ async function environment() {
   if (config.port === 5173) failure('API와 Vite 포트 중복');
   await check('Ollama ' + config.ollamaBaseUrl, async () => {
     const models = await createOllamaClient(config.ollamaBaseUrl, fetch, 5000).models();
-    for (const model of models) console.log(model.id, model.available ? '설치됨' : '미설치');
+    for (const model of models) console.log(model.id, model.available ? '설치됨' : 'digest 확인 불가');
     if (!models.some(model => model.available)) throw new Error('사용 가능한 Student 없음');
     return '연결 성공';
   });

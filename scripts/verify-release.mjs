@@ -4,13 +4,13 @@ import { once } from 'node:events';
 import { mkdir, mkdtemp, open, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { checkBrowser } from './browser.mjs';
-import { hashFile, projectRoot, supportedModels } from '../server/src/resource-integrity.ts';
+import { hashFile, projectRoot, isModelId } from '../server/src/resource-integrity.ts';
 import { runBrowserE2E } from '../tests/browser-e2e.js';
 
 const withTests = process.argv[2] === '--with-tests';
 const [option, student, ...extra] = process.argv.slice(withTests ? 3 : 2);
-if (option && (option !== '--student' || !supportedModels.includes(student) || extra.length)) {
-  console.error(`사용법: verify:release [--student <${supportedModels.join('|')}>]`);
+if (option && (option !== '--student' || !student || !isModelId(student) || extra.length)) {
+  console.error('사용법: verify:release [--student <설치된 모델:태그>]');
   process.exit(1);
 }
 
@@ -57,10 +57,22 @@ try {
   const { readConfig } = await import('../server/dist/config.js');
   const config = readConfig({ OLLAMA_BASE_URL: student ? process.env.OLLAMA_BASE_URL : undefined });
   let useOllama = false;
+  const fixture = 'local-team/new-model:v2';
+  const digest = 'a'.repeat(64);
   const fetcher = (url, options) => {
     if (useOllama) return fetch(url, options);
+    if (url.pathname === '/api/show') {
+      assert.equal(JSON.parse(options.body).model, fixture);
+      return Promise.resolve(Response.json({ capabilities: ['completion'] }));
+    }
     assert.equal(url.pathname, '/api/tags', '모의 HTTP 점검은 Ollama 모델 조회만 허용합니다.');
-    return Promise.resolve(Response.json({ models: supportedModels.map(name => ({ name })) }));
+    return Promise.resolve(Response.json({ models: [
+      { name: fixture, digest },
+      { name: 'local:latest', capabilities: ['completion', 'thinking'], digest },
+      { name: 'vectors:1b', capabilities: ['embedding'], digest },
+      { name: 'remote:latest', remote_model: 'other', capabilities: ['completion'], digest },
+      { name: '../unsafe:latest', capabilities: ['completion'], digest },
+    ] }));
   };
   server = createApp(config, fetcher).listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -71,8 +83,17 @@ try {
   assert.match(await home.text(), /<div id="root"><\/div>/);
   const models = await get('/api/models');
   assert.equal(models.status, 200);
-  assert.deepEqual(await models.json(), { models: supportedModels.map(id => ({ id, available: true })) });
+  assert.deepEqual(await models.json(), { models: [fixture, 'local:latest'].map(id => ({ id, available: true })) });
+  const blocked = await fetch(origin + '/api/student/run', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: 'vectors:1b', prompt: '벡터 모델 실행 차단' }),
+  });
+  assert.equal(blocked.status, 400);
   report.steps.http = { result: 'PASS', root: home.status, models: models.status, ollama: 'mock' };
+
+  step = 'slowStudent';
+  const { checkSlowStudent } = await import('../tests/slow-student-e2e.js');
+  report.steps.slowStudent = await checkSlowStudent(createApp, config);
 
   step = 'browser';
   const { tooling } = JSON.parse(await readFile(resolve(projectRoot, 'resource-hashes.json'), 'utf8'));
@@ -102,7 +123,7 @@ try {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: student, prompt: '설명 없이 OK 한 단어만 답하세요.' }),
-      signal: AbortSignal.timeout(150_000),
+      signal: AbortSignal.timeout(600_000),
     });
     const result = await response.json();
     assert(response.ok, result.error?.message ?? `Student HTTP ${response.status}`);
