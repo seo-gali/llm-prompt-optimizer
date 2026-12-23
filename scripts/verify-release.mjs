@@ -103,6 +103,10 @@ try {
   const { checkSlowStudent } = await import('../tests/slow-student-e2e.js');
   report.steps.slowStudent = await checkSlowStudent(createApp, config);
 
+  step = 'modelVerification';
+  const { checkModelVerification } = await import('../tests/model-verification-e2e.js');
+  report.steps.modelVerification = await checkModelVerification(createApp, config, output);
+
   step = 'browser';
   const { tooling } = JSON.parse(await readFile(resolve(projectRoot, 'resource-hashes.json'), 'utf8'));
   const chrome = tooling.browser;

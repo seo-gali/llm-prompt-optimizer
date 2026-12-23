@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { ApiError } from '../errors.ts';
 import type { StudentRequest } from '../schemas/requests.ts';
-import { isModelId, registerAndVerifyModel } from '../resource-integrity.ts';
+import { createModelVerifier, isModelId } from '../resource-integrity.ts';
 import type { ProgressHandler } from '../../../shared/student-progress.js';
 
 const metadata = z.object({
@@ -59,11 +59,11 @@ async function readAnswer(response: Response, refresh: () => void, report?: Prog
   return output.trim();
 }
 
-export type ModelVerifier = typeof registerAndVerifyModel;
+export type ModelVerifier = ReturnType<typeof createModelVerifier>;
 
 export function createOllamaClient(
   baseUrl: string, fetcher: typeof fetch = fetch, timeoutMs?: number,
-  verifyModel: ModelVerifier = registerAndVerifyModel,
+  verifyModel: ModelVerifier = createModelVerifier(),
 ) {
   async function request(path: string, body?: Record<string, unknown>, cancel?: AbortSignal, report?: ProgressHandler) {
     const chat = path === '/api/chat';

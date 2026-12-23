@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import { createHash, hash } from 'node:crypto';
+import { constants, type BigIntStats } from 'node:fs';
+import type { FileHandle } from 'node:fs/promises';
 import { mkdir, open, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
 import type { ProgressHandler } from '../../shared/student-progress.js';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 
 export const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const modelDirectory = () => process.env.OLLAMA_MODELS || resolve(homedir(), '.ollama/models');
@@ -67,6 +70,70 @@ export async function hashFile(path: string, signal?: AbortSignal, onBytes?: (by
   } finally {
     await file.close();
   }
+}
+
+// Windows 대형 모델의 순서 보장 선행 읽기
+async function hashDirect(path: string, original: BigIntStats, signal?: AbortSignal, onBytes?: (bytes: number) => void) {
+  const block = 4 * 1024 ** 2;
+  const size = Number(original.size);
+  const handles: FileHandle[] = [];
+  function checkFile(current: BigIntStats) {
+    assert(current.dev === original.dev && current.ino === original.ino && current.size === original.size &&
+      current.mtimeNs === original.mtimeNs && current.ctimeNs === original.ctimeNs, '모델 검증 중 파일 변경');
+  }
+  try {
+    for (let i = 0; i < 3; i++) {
+      const handle = await open(path, constants.O_RDONLY | constants.O_DIRECT);
+      handles.push(handle);
+      checkFile(await handle.stat({ bigint: true }));
+    }
+    const digest = createHash('sha256');
+    function read(handle: FileHandle, buffer: Buffer, position: number) {
+      const pending = handle.read(buffer, 0, block, position).then(result => result.bytesRead, (error: Error) => error);
+      return { handle, buffer, pending };
+    }
+    const queue = handles.map((handle, index) => {
+      // 직접 I/O용 페이지 정렬 버퍼
+      const buffer = Buffer.from(new WebAssembly.Memory({ initial: block / 65536 }).buffer);
+      return read(handle, buffer, index * block);
+    });
+    for (let position = 0; position < size; position += block) {
+      const { handle, buffer, pending } = queue.shift()!;
+      const count = await pending;
+      signal?.throwIfAborted();
+      if (typeof count !== 'number') throw count;
+      assert(count === Math.min(block, size - position), '모델 파일 읽기 길이 불일치');
+      digest.update(buffer.subarray(0, count));
+      onBytes?.(count);
+      const next = position + handles.length * block;
+      if (next < size) queue.push(read(handle, buffer, next));
+    }
+    checkFile(await stat(path, { bigint: true }));
+    return digest.digest('hex');
+  } finally {
+    await Promise.all(handles.map(handle => handle.close()));
+  }
+}
+
+async function hashModelFile(path: string, signal?: AbortSignal, onBytes?: (bytes: number) => void) {
+  signal?.throwIfAborted();
+  if (process.platform === 'win32' && constants.O_DIRECT) {
+    const original = await stat(path, { bigint: true });
+    if (original.size >= 64n * 1024n ** 2n) {
+      let processed = 0;
+      try {
+        return await hashDirect(path, original, signal, bytes => {
+          processed += bytes;
+          onBytes?.(bytes);
+        });
+      } catch (error) {
+        signal?.throwIfAborted();
+        const code = (error as NodeJS.ErrnoException).code;
+        if (processed || !code || !['EINVAL', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS'].includes(code)) throw error;
+      }
+    }
+  }
+  return hashFile(path, signal, onBytes);
 }
 
 async function within(root: string, path: string) {
@@ -179,7 +246,7 @@ export async function verifyModelFiles(files: Record<string, string>, directory:
   }
   for (const [path, expected] of Object.entries(files)) {
     assert(/^[a-f0-9]{64}$/.test(expected), `잘못된 해시 기록: ${path}`);
-    assert(await hashFile(await within(directory, path), signal, report ? update : undefined) === expected, `Ollama 리소스 해시 불일치: ${path}`);
+    assert(await hashModelFile(await within(directory, path), signal, report ? update : undefined) === expected, `Ollama 리소스 해시 불일치: ${path}`);
   }
   report?.({ stage, percent: 100 });
 }
@@ -203,10 +270,10 @@ export async function recordedModels(root = projectRoot) {
   return models;
 }
 
-export async function registerAndVerifyModel(model: string, reportedDigest?: string, signal?: AbortSignal, report?: ProgressHandler) {
-  assert(isModelId(model) && reportedDigest && /^[a-f0-9]{64}$/.test(reportedDigest), '모델 ID 또는 digest 오류');
-  const directory = modelDirectory();
-  const models = await recordedModels();
+async function loadOrRegisterModel(root: string, directory: string, model: string, reportedDigest: string,
+  previous: ModelFiles | undefined, signal?: AbortSignal, report?: ProgressHandler) {
+  const models = await recordedModels(root);
+  if (previous) assert.deepEqual(models[model], previous, '서버 실행 중 모델 해시 기록 변경');
   if (!Object.hasOwn(models, model)) {
     assert(!Object.keys(models).some(id => id.toLowerCase() === model.toLowerCase()), '모델 이름 대소문자 불일치');
     const { apiDigest, ...resource } = await modelFiles(model, directory, true);
@@ -222,13 +289,51 @@ export async function registerAndVerifyModel(model: string, reportedDigest?: str
         assert(resource.files['blobs/' + entry.digest.replace(':', '-')] === entry.digest.slice(7), '내장 manifest 구성 불일치');
       }
     }
-    const store = resolve(projectRoot, '.model-hashes');
+    const store = resolve(root, '.model-hashes');
     await mkdir(store, { recursive: true });
-    const path = resolve(await within(projectRoot, store), pinName(model));
+    const path = resolve(await within(root, store), pinName(model));
     const pin = { id: model, recordedAt: new Date().toISOString(), algorithm: 'SHA-256', reportedDigest, resource };
     await writeFile(path, JSON.stringify(pin, null, 2) + '\n', { flag: 'wx' });
+    return resource;
   }
-  return verifyOllamaModel(model, projectRoot, directory, reportedDigest, signal, report);
+  return models[model];
+}
+
+async function modelFileState(files: ModelFiles['files'], directory: string, signal?: AbortSignal) {
+  return Promise.all(Object.keys(files).map(async path => {
+    signal?.throwIfAborted();
+    const actual = await within(directory, path);
+    const info = await stat(actual, { bigint: true });
+    assert(info.isFile(), '모델 파일 형식 오류');
+    const { dev, ino, size, mtimeNs, ctimeNs } = info;
+    return { path, actual, dev, ino, size, mtimeNs, ctimeNs };
+  }));
+}
+
+export function createModelVerifier(root = projectRoot, directory = modelDirectory()) {
+  type State = Awaited<ReturnType<typeof modelFileState>>;
+  const verified = new Map<string, { resource: ModelFiles; digest: string; state?: State }>();
+
+  return async function registerAndVerifyModel(model: string, reportedDigest?: string, signal?: AbortSignal, report?: ProgressHandler) {
+    assert(isModelId(model) && reportedDigest && /^[a-f0-9]{64}$/.test(reportedDigest), '모델 ID 또는 digest 오류');
+    const previous = verified.get(model);
+    const saved = previous?.state;
+    if (previous) previous.state = undefined;
+    const resource = await loadOrRegisterModel(root, directory, model, reportedDigest, previous?.resource, signal, report);
+    const state = await modelFileState(resource.files, directory, signal);
+    const reuse = previous?.digest === reportedDigest && isDeepStrictEqual(state, saved);
+    if (!reuse) {
+      await verifyModelFiles(resource.files, directory, signal, report);
+      assert.deepEqual(await modelFileState(resource.files, directory, signal), state, '모델 검증 중 파일 변경');
+    }
+    const digest = await verifyManifest(model, resource, directory, reportedDigest);
+    signal?.throwIfAborted();
+    if (digest === reportedDigest) {
+      verified.set(model, { resource, digest, state });
+      if (reuse) report?.({ stage: 'verifying', percent: 100 });
+    }
+    return digest;
+  };
 }
 
 export async function verifyOllamaModel(model: string, root = projectRoot, directory = modelDirectory(), reportedDigest?: string,
@@ -236,6 +341,10 @@ export async function verifyOllamaModel(model: string, root = projectRoot, direc
   const expected = (await recordedModels(root))[model];
   assert(expected, `모델 해시 기록 없음: ${model}`);
   await verifyModelFiles(expected.files, directory, signal, report);
+  return verifyManifest(model, expected, directory, reportedDigest);
+}
+
+async function verifyManifest(model: string, expected: ModelFiles, directory: string, reportedDigest?: string) {
   const { apiDigest, ...actual } = await modelFiles(model, directory);
   assert.deepEqual(actual, expected, `모델 리소스 목록 불일치: ${model}`);
   const localManifest = Object.keys(actual.files).find((path) => path.startsWith('manifests/'))!;
