@@ -4,6 +4,22 @@ export type ModelId = string;
 export type StudentModel = { id: ModelId; available: boolean };
 export type StudentResult = { model: ModelId; output: string; prompt: string };
 
+function invalidResponse(): never {
+  throw new Error('서버 응답 형식이 올바르지 않습니다. 서버 상태를 확인하고 다시 시도하세요.');
+}
+
+function isProgress(data: unknown): data is Parameters<ProgressHandler>[0] {
+  if (!data || typeof data !== 'object' || !('stage' in data)) return false;
+  switch (data.stage) {
+    case 'checking': case 'waiting': return true;
+    case 'registering': case 'verifying':
+      return 'percent' in data && typeof data.percent === 'number' && Number.isInteger(data.percent) && data.percent >= 0 && data.percent <= 100;
+    case 'generating':
+      return 'characters' in data && typeof data.characters === 'number' && Number.isSafeInteger(data.characters) && data.characters >= 0;
+    default: return false;
+  }
+}
+
 async function readProgress(response: Response, report: ProgressHandler) {
   if (!response.body) throw new Error('실행 상태를 읽을 수 없습니다.');
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -18,9 +34,11 @@ async function readProgress(response: Response, report: ProgressHandler) {
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 1);
         if (!line.trim()) continue;
-        const event = JSON.parse(line);
-        if (event.error) throw new Error(event.error.message);
-        if (typeof event.output === 'string' && typeof event.model === 'string') return event;
+        let event;
+        try { event = JSON.parse(line); } catch { invalidResponse(); }
+        if (typeof event?.error?.message === 'string') throw new Error(event.error.message);
+        if (typeof event?.output === 'string' && typeof event.model === 'string') return event;
+        if (!isProgress(event)) invalidResponse();
         report(event);
       }
     }
@@ -48,8 +66,20 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal, re
   return data as T;
 }
 
-export const getModels = () => request<{ models: StudentModel[] }>('/models');
-export const runStudent = (model: ModelId, prompt: string, signal: AbortSignal, report: ProgressHandler) =>
-  request<Omit<StudentResult, 'prompt'>>('/student/run', { model, prompt }, signal, report);
-export const revisePrompt = (input: { model: ModelId; prompt: string; studentOutput: string; feedback: string }) =>
-  request<{ revisedPrompt: string; teacherModel: string }>('/prompts/revise', input);
+export async function getModels() {
+  const data = await request<{ models: StudentModel[] }>('/models');
+  if (!Array.isArray(data?.models) || !data.models.every(item =>
+    typeof item?.id === 'string' && item.id.length > 0 && item.id.length <= 255 && typeof item.available === 'boolean')) invalidResponse();
+  return data;
+}
+export async function runStudent(model: ModelId, prompt: string, signal: AbortSignal, report: ProgressHandler) {
+  const data = await request<Omit<StudentResult, 'prompt'>>('/student/run', { model, prompt }, signal, report);
+  if (data?.model !== model || typeof data.output !== 'string' || !data.output.trim()) invalidResponse();
+  return data;
+}
+export async function revisePrompt(input: { model: ModelId; prompt: string; studentOutput: string; feedback: string }) {
+  const data = await request<{ revisedPrompt: string; teacherModel: string }>('/prompts/revise', input);
+  if (typeof data?.revisedPrompt !== 'string' || !data.revisedPrompt.trim() || data.revisedPrompt.length > 8000 ||
+    typeof data.teacherModel !== 'string' || !data.teacherModel.trim()) invalidResponse();
+  return data;
+}

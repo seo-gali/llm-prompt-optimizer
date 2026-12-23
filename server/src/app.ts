@@ -1,6 +1,7 @@
 import express from 'express';
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import type { Config } from './config.ts';
 import { ApiError } from './errors.ts';
@@ -16,11 +17,18 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
   app.disable('x-powered-by');
   app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
+    const requestId = randomUUID();
+    res.setHeader('X-Request-Id', requestId);
+    res.once('finish', () => {
+      console.info(JSON.stringify({ requestId, method: req.method, route: req.route?.path ?? 'unknown',
+        status: res.statusCode, error: res.locals.errorCode }));
+    });
     const origin = req.get('origin');
     if (origin) {
       let url: URL;
       try { url = new URL(origin); } catch { return next(new ApiError(400, 'INVALID_INPUT', '허용되지 않은 요청 출처입니다.')); }
-      if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) {
+      if (url.origin !== origin || url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+        || ![req.socket.localPort, 5173].includes(Number(url.port || 80))) {
         return next(new ApiError(400, 'INVALID_INPUT', '로컬 화면에서 요청해 주세요.'));
       }
     }
@@ -31,7 +39,7 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
   const serial = (handler: RequestHandler): RequestHandler => {
     let busy = false;
     return async (req, res, next) => {
-      if (busy) return next(new ApiError(400, 'INVALID_INPUT', '이전 요청이 진행 중입니다. 완료 후 다시 시도해 주세요.'));
+      if (busy) return next(new ApiError(429, 'RATE_LIMITED', '이전 요청이 진행 중입니다. 완료 후 다시 시도해 주세요.'));
       busy = true;
       try { await handler(req, res, next); } finally { busy = false; }
     };
@@ -71,22 +79,14 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
 
   const onError: ErrorRequestHandler = (error, _req, res, _next) => {
     if (res.destroyed) return;
-    if (res.headersSent) {
-      const detail = error instanceof ApiError
-        ? { code: error.code, message: error.message }
-        : { code: 'INTERNAL_ERROR', message: '서버 내부 오류가 발생했습니다.' };
-      res.end(JSON.stringify({ error: detail }) + '\n');
-      return;
-    }
-    if (error instanceof ApiError) {
-      res.status(error.status).json({ error: { code: error.code, message: error.message } });
-      return;
-    }
     const malformed = error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large';
-    res.status(malformed ? 400 : 500).json({ error: {
-      code: malformed ? 'INVALID_INPUT' : 'INTERNAL_ERROR',
-      message: malformed ? '요청 JSON 형식 또는 본문 크기를 확인해 주세요.' : '서버 내부 오류가 발생했습니다.',
-    } });
+    const failure = error instanceof ApiError ? error : malformed
+      ? new ApiError(400, 'INVALID_INPUT', '요청 JSON 형식 또는 본문 크기를 확인해 주세요.')
+      : new ApiError(500, 'INTERNAL_ERROR', '서버 내부 오류가 발생했습니다.');
+    res.locals.errorCode = failure.code;
+    const body = { error: { code: failure.code, message: failure.message } };
+    if (res.headersSent) res.end(JSON.stringify(body) + '\n');
+    else res.status(failure.status).json(body);
   };
   app.use(onError);
   return app;

@@ -1,4 +1,4 @@
-.run-summary { color: #166656; font-size: .875rem; margin-bottom: .8rem; }
+.run-summary { color: var(--action); font-size: var(--small); margin-bottom: 12px; }
 .run-card {
   --bg: #fff;
   --ink: #182638;
@@ -9,7 +9,7 @@
   --current: var(--accent);
   container-type: inline-size;
   margin: 0 auto 1rem;
-  padding: clamp(.85rem, 2vw, 1.35rem);
+  padding: 16px;
   background: var(--bg);
   border: 1px solid var(--line);
   border-radius: 1.15rem;
@@ -19,24 +19,23 @@
 }
 .run-card[data-state="stopped"] { --current: var(--muted); }
 .run-card[data-state="failed"] { --current: #c33b2c; }
-.run-heading, .run-meta, .stage-meter, .run-time { display: flex; align-items: center; gap: .7rem; }
+.run-heading, .run-meta, .stage-meter, .run-time { display: flex; align-items: center; gap: 12px; }
 .run-icon { display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border-radius: .7rem; background: var(--tint); color: var(--accent); }
-.run-heading h3 { margin-right: auto; font-size: 1.04rem; }
+.run-heading h3 { margin-right: auto; }
 .stage-meter { width: 22%; gap: 3px; }
 .stage-meter i { flex: 1; border-radius: 4px; height: 6px; background: var(--line); }
 .stage-meter .past { background: var(--accent); }
 .stage-meter .active { background: var(--current); opacity: .55; }
-.stage-label, .stage-value { font-size: .82rem; color: var(--muted); white-space: nowrap; }
-.run-steps { list-style: none; padding: 0 .5rem; margin: 1.15rem 0; }
+.stage-label, .stage-value { font-size: var(--small); color: var(--muted); white-space: nowrap; }
+.run-steps { list-style: none; padding: 0 8px; margin: 16px 0; }
 .run-steps li {
   position: relative;
   display: grid;
   grid-template-columns: 1.1rem 1fr auto;
   align-items: center;
-  column-gap: .95rem;
-  padding: .52rem 0;
+  column-gap: 16px;
+  padding: 8px 0;
   color: var(--muted);
-  font-size: .93rem;
 }
 .run-steps li:not(:last-child)::after {
   content: '';
@@ -58,22 +57,24 @@
   border: 2px solid var(--line);
   border-radius: 50%;
   background: var(--bg);
-  font: bold .72rem/1 system-ui;
+  font-size: var(--small);
+  line-height: 1;
 }
 .past .stage-node { width: 1.05rem; height: 1.05rem; background: var(--accent); border: 0; color: var(--bg); }
 .active .stage-node { background: var(--current); border-color: var(--bg); box-shadow: 0 0 0 2px var(--current); }
 .run-card[data-state="running"] .active .stage-node { animation: stage-pulse 1.6s ease-in-out infinite; }
 @keyframes stage-pulse { 50% { box-shadow: 0 0 0 2px var(--current), 0 0 0 6px var(--tint); } }
-.run-steps .active { color: var(--ink); font-weight: 650; }
-.active .stage-value, .stage-label { color: var(--current); font-weight: 600; }
+.run-steps .active { color: var(--ink); }
+.active .stage-value, .stage-label { color: var(--current); }
 .run-steps progress { grid-column: 2 / -1; width: 100%; height: .4rem; margin-top: .45rem; border: none; border-radius: 1rem; overflow: hidden; accent-color: var(--current); }
 .run-steps progress::-webkit-progress-bar { background: var(--line); }
 .run-steps progress::-webkit-progress-value { background: var(--current); }
-.run-meta { flex-wrap: wrap; padding-top: .95rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .83rem; }
+.run-meta { flex-wrap: wrap; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: var(--small); }
 .model-chip { padding: .24rem .65rem; border-radius: 1rem; color: var(--ink); background: var(--tint); overflow-wrap: anywhere; }
 .run-time { gap: .38rem; white-space: nowrap; }
 .run-time svg { color: var(--accent); }
-.run-meta button.secondary { margin-left: auto; padding: .42rem .8rem; background: var(--bg); border-color: var(--line); color: var(--ink); }
+.run-meta button.secondary { margin-left: auto; padding: 8px 12px; background: var(--bg); border-color: var(--muted); color: var(--ink); }
+.run-meta button:focus-visible { outline-color: var(--accent); }
 .run-meta button.secondary:hover { background: var(--tint); }
 @container (max-width: 355px) {
   .stage-meter { display: none; }

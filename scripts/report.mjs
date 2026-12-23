@@ -27,7 +27,8 @@ async function results(report) {
     '- 근거 파일 `' + report.path + '`',
   ];
   for (const [name, label] of Object.entries({
-    tests: '기존 테스트', build: '빌드', http: '서버 HTTP', browser: '모의 브라우저 E2E',
+    tests: '기존 테스트', build: '빌드', http: '서버 HTTP', slowStudent: '느린 Student 모의 실행',
+    browser: '모의 브라우저 E2E', guide: '소개 페이지 접근성 E2E',
     student: '실제 Ollama 추론', cleanup: '종료 처리',
   })) {
     const step = report.steps[name];

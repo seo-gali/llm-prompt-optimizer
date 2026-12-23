@@ -31,7 +31,7 @@ export default function StudentRunCard({ run, onStop }: { run: StudentRun; onSto
   const count = 'characters' in progress ? progress.characters.toLocaleString('ko-KR') + '자' : '';
   const elapsed = <Elapsed started={run.started} ended={run.ended} />;
   if (status === 'done') {
-    return <div className="run-summary">실행 완료 · {count} · {elapsed}</div>;
+    return <div className="run-summary">실행 완료, {count}, {elapsed}</div>;
   }
   const running = status === 'running';
   const metric = 'percent' in progress ? progress.percent + '%' : count;
@@ -48,7 +48,8 @@ export default function StudentRunCard({ run, onStop }: { run: StudentRun; onSto
       </span>
       <span className="stage-label">{running ? `${current + 1} / 4단계` : states[status]}</span>
     </div>
-    <ol className="run-steps" aria-live="polite">
+    <span className="sr-only" aria-live="polite" aria-atomic="true">{labels[current]} {states[status]}</span>
+    <ol className="run-steps">
       {labels.map((label, index) => {
         const active = index === current;
         const state = index < current ? 'past' : active ? 'active' : 'next';
@@ -68,7 +69,7 @@ export default function StudentRunCard({ run, onStop }: { run: StudentRun; onSto
         </svg>
         {elapsed}
       </span>
-      {running && <button className="secondary" type="button" onClick={onStop}>실행 중지</button>}
+      {running && <button id="stop-student" className="secondary" type="button" onClick={onStop}>실행 중지</button>}
     </div>
   </section>;
 }

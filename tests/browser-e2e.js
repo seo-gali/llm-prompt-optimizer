@@ -9,6 +9,15 @@ export async function runBrowserE2E(page, origin) {
   let heldRequest;
   let output = '첫 번째 응답: 사용자가 평가할 실제 텍스트';
   const errors = [];
+  const expectFocus = async selector => {
+    try {
+      await page.waitForFunction(css => document.activeElement?.matches(css), selector);
+    } catch (error) {
+      const actual = await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName);
+      throw new Error(`포커스 예상 ${selector}, 실제 ${actual}. ${error.message}`);
+    }
+  };
+  const savedPrompt = () => page.evaluate(() => localStorage.getItem('prompt-optimizer.draft'));
   const onPageError = (error) => errors.push(error.message);
   page.on('pageerror', onPageError);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
@@ -41,7 +50,32 @@ export async function runBrowserE2E(page, origin) {
     assert(await page.locator('#student-model option').count() === modelIds.length, 'Student 모델 수');
     assert(!await page.locator('#student-model').innerText().then((text) => text.includes('embedding')), '임베딩 제외');
     assert(await page.getByRole('button', { name: 'Student 실행', exact: true }).isDisabled(), '빈 입력 차단');
+    await page.keyboard.press('Tab');
+    await expectFocus('.skip-link');
+    await page.keyboard.press('Enter');
+    await expectFocus('#workspace');
+    await page.keyboard.press('Tab');
+    await expectFocus('#student-model');
+    assert(await page.locator('#student-model').evaluate(el => parseFloat(getComputedStyle(el).outlineWidth) >= 2), '키보드 포커스 테두리');
+    const tree = await page.locator('main').ariaSnapshot();
+    assert(tree.includes('combobox "Student 모델"') && tree.includes('textbox "최초 프롬프트"'), '접근성 트리의 입력 이름');
+    await page.keyboard.press('Tab');
+    await expectFocus('#refresh-models');
+    await page.keyboard.press('Tab');
+    await expectFocus('#initial-prompt');
+    await page.keyboard.insertText('   ');
+    await page.keyboard.press('Tab');
+    await page.locator('#initial-prompt[aria-invalid=true]').waitFor();
     await page.getByLabel('최초 프롬프트').fill('느린 답변 중지');
+    const save = page.getByRole('checkbox', { name: '이 브라우저에 임시 저장' });
+    assert(!await save.isChecked() && await savedPrompt() === null, '초기 임시 저장 꺼짐');
+    await save.check();
+    await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === '느린 답변 중지');
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#student-model')?.disabled === false);
+    assert(await page.locator('#initial-prompt').inputValue() === '느린 답변 중지' && await save.isChecked(), '새로고침 후 복원');
+    await save.uncheck();
+    assert(await savedPrompt() === null && !calls.student.length && !calls.teacher.length, '해제 시 삭제 및 자동 실행 방지');
     await page.getByRole('button', { name: 'Student 실행', exact: true }).click();
     await page.getByRole('timer').filter({ hasText: /[1-9]\d*초 경과/ }).waitFor();
     const card = page.getByRole('region', { name: 'Student 작업 진행 상황' });
@@ -60,7 +94,9 @@ export async function runBrowserE2E(page, origin) {
     }
     assert(themes.size === 2, '시스템 밝기 설정 반영');
     assert(await page.getByLabel('최초 프롬프트').isDisabled(), '실행 중 입력 잠금');
-    await page.getByRole('button', { name: '실행 중지' }).click();
+    await expectFocus('#stop-student');
+    await page.keyboard.press('Enter');
+    await expectFocus('#initial-prompt');
     await page.getByRole('status').filter({ hasText: '실행을 중지했습니다' }).waitFor();
     assert(await card.getAttribute('data-state') === 'stopped', '중지 위치 표시');
     await heldRequest.abort();
@@ -78,10 +114,20 @@ export async function runBrowserE2E(page, origin) {
       await page.getByRole('article', { name: '현재 결과', exact: true }).waitFor();
       assert(calls.student.at(-1).model === model, '선택 Student 실행');
       assert(calls.teacher.length === 0, '최초 실행 Teacher 0회');
-      await page.getByRole('button', { name: '만족 · 결과 확정' }).click();
+      await expectFocus('#results-title');
+      await page.keyboard.press('Tab');
+      await expectFocus('summary');
+      await page.keyboard.press('Tab');
+      await expectFocus('.output');
+      await page.keyboard.press('Tab');
+      assert(await page.getByRole('button', { name: '결과 확정' }).evaluate(el => el === document.activeElement), '결과 평가 순서');
+      await page.keyboard.press('Enter');
+      await expectFocus('#copy-prompt');
       assert(calls.teacher.length === 0, '만족 종료 Teacher 0회');
       await page.getByRole('heading', { name: '현재 결과를 확정했습니다.' }).waitFor();
       await page.getByRole('button', { name: '새 작업', exact: true }).click();
+      await expectFocus('#initial-prompt');
+      assert(await page.locator('#initial-prompt').getAttribute('aria-invalid') === 'false', '새 작업의 오류 초기화');
       assert(await page.getByLabel('최초 프롬프트').inputValue() === '', '새 작업 초기화');
       assert(await page.getByRole('article').count() === 0, '새 작업 결과 초기화');
     }
@@ -93,11 +139,13 @@ export async function runBrowserE2E(page, origin) {
     assert(calls.student.length === beforeInitial + 1, 'Student 중복 제출 차단');
     assert(await page.getByLabel('Student 모델', { exact: true }).isDisabled(), '세션 Student 고정');
     await page.getByRole('button', { name: '개선 요청', exact: true }).click();
+    await expectFocus('#feedback');
     assert(calls.teacher.length === 0, '개선 영역 열기만으로 Teacher 미호출');
     assert(await page.getByRole('button', { name: 'Teacher에 수정 요청' }).isDisabled(), '빈 피드백 차단');
     await page.getByLabel('문제점과 수정 방향').fill('요청하지 않은 기능을 제거하세요.');
     await page.getByRole('button', { name: 'Teacher에 수정 요청' }).evaluate((button) => { button.click(); button.click(); });
     await page.getByLabel('현재 편집 프롬프트').waitFor();
+    await expectFocus('#revised-prompt');
     assert(calls.teacher.length === 1, 'Teacher 중복 제출 차단');
     assert(calls.student.length === beforeInitial + 1, 'Teacher 후 자동 Student 실행 없음');
     assert(JSON.stringify(calls.teacher[0]) === JSON.stringify({ model: 'qwen2.5-coder:7b', prompt: '코드를 작성하세요.', studentOutput: output, feedback: '요청하지 않은 기능을 제거하세요.' }), 'Teacher 전송 필드');
@@ -118,6 +166,11 @@ export async function runBrowserE2E(page, origin) {
     teacherError = { status: 429, error: { code: 'RATE_LIMITED', message: 'OpenAI Teacher 사용 한도' } };
     await page.getByRole('button', { name: 'Teacher에 수정 요청' }).click();
     await page.getByRole('alert').filter({ hasText: 'OpenAI Teacher' }).waitFor();
+    await expectFocus('#request-error');
+    await page.keyboard.press('Tab');
+    await expectFocus('.error-banner button');
+    await page.keyboard.press('Enter');
+    await expectFocus('#feedback');
     assert(await page.getByLabel('현재 편집 프롬프트').inputValue() === edited, 'Teacher 오류 시 편집 유지');
     assert(await page.getByLabel('문제점과 수정 방향').inputValue() === '요청하지 않은 기능을 제거하세요.', 'Teacher 오류 시 피드백 유지');
     assert(calls.teacher.length === 2, '실패 Teacher 자동 재시도 없음');
@@ -143,7 +196,10 @@ export async function runBrowserE2E(page, origin) {
       const dimensions = await page.evaluate(() => ({ viewport: innerWidth, scroll: document.documentElement.scrollWidth }));
       assert(dimensions.scroll <= dimensions.viewport, `가로 오버플로 ${width}: ${JSON.stringify(dimensions)}`);
     }
+    await save.check();
+    await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === 'x'.repeat(1000));
     await page.getByRole('button', { name: '새 작업', exact: true }).click();
+    assert(await savedPrompt() === null && !await save.isChecked(), '새 작업에서 편집본 삭제');
     available = false;
     await page.getByRole('button', { name: '모델 새로고침' }).click();
     await page.waitForFunction(() => ![...document.querySelectorAll('button')].find((el) => el.textContent === '모델 새로고침').disabled);
@@ -163,7 +219,11 @@ export async function runBrowserE2E(page, origin) {
     await page.getByRole('alert').filter({ hasText: 'Ollama 모델 조회' }).waitFor();
     assert(await page.getByLabel('최초 프롬프트').inputValue() === '모델 없음', '연결 오류 시 입력 유지');
     assert(errors.length === 0, `브라우저 예외: ${errors.join(', ')}`);
-    return { result: 'PASS', mode: '모든 API 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: ['작업 카드 4단계·밝은/어두운 테마·중지/실패 상태', '경과 시간·중지·입력 보존', '기존·신규 모델 최초 실행/만족 Teacher 0회', '명시적 수정/중복 차단', '편집/복사/UTF-8 TXT', 'Teacher 429·Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록·새 모델 탐색·연결 오류', '320/375/768/1440px 가로 오버플로 없음'] };
+    return { result: 'PASS', mode: '모든 API 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: [
+      '본문 바로가기, 키보드 포커스 순서와 테두리, 접근성 트리 입력 이름', '입력 검증, 오류 복구, 임시 저장 선택과 복원 및 삭제',
+      '작업 카드 4단계와 밝은/어두운 테마, 중지/실패 상태', '경과 시간과 중지 후 입력 보존', '기존/신규 모델 최초 실행 및 만족 Teacher 0회',
+      '명시적 수정/중복 차단', '편집/복사/UTF-8 TXT', 'Teacher 429 및 Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음',
+    ] };
   } finally {
     await page.unroute(`${origin}/api/**`, handler);
     page.off('pageerror', onPageError);

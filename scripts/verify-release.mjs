@@ -6,6 +6,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { checkBrowser } from './browser.mjs';
 import { hashFile, projectRoot, isModelId } from '../server/src/resource-integrity.ts';
 import { runBrowserE2E } from '../tests/browser-e2e.js';
+import { checkGuide } from '../tests/guide-e2e.js';
 
 const withTests = process.argv[2] === '--with-tests';
 const [option, student, ...extra] = process.argv.slice(withTests ? 3 : 2);
@@ -89,7 +90,14 @@ try {
     body: JSON.stringify({ model: 'vectors:1b', prompt: '벡터 모델 실행 차단' }),
   });
   assert.equal(blocked.status, 400);
-  report.steps.http = { result: 'PASS', root: home.status, models: models.status, ollama: 'mock' };
+  const denied = await fetch(origin + '/api/models', {
+    headers: { Origin: 'http://127.0.0.1:1234' }, signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(denied.status, 400);
+  assert(!denied.headers.has('access-control-allow-origin'));
+  const ids = [models, blocked, denied].map(response => response.headers.get('x-request-id'));
+  assert(ids.every(id => id && /^[a-f0-9-]{36}$/.test(id)) && new Set(ids).size === ids.length);
+  report.steps.http = { result: 'PASS', root: home.status, models: models.status, ollama: 'mock', deniedOrigin: denied.status, uniqueRequestIds: ids.length };
 
   step = 'slowStudent';
   const { checkSlowStudent } = await import('../tests/slow-student-e2e.js');
@@ -109,6 +117,8 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   report.steps.browser = { ...await runBrowserE2E(page, origin), version: browser.version() };
+  step = 'guide';
+  report.steps.guide = await checkGuide(browser, resolve(projectRoot, 'index.html'));
   await browser.close();
   browser = undefined;
 

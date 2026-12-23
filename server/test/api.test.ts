@@ -184,7 +184,7 @@ test('속성: 진행 중인 Teacher 요청의 추가 호출을 모두 차단하�
     try {
       for (const count of [1, 2, 4]) {
         const blocked = await Promise.all(Array.from({ length: count }, () => post(base, '/prompts/revise', revision)));
-        assert(blocked.every(response => response.status === 400));
+        assert(blocked.every(response => response.status === 429));
       }
       assert.equal(attempts, 1);
     } finally { release(); }
