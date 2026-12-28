@@ -143,6 +143,20 @@ async function within(root: string, path: string) {
   return actual;
 }
 
+async function hashDependency(path: string, buffer: Buffer) {
+  const file = await open(path);
+  try {
+    const digest = createHash('sha256');
+    while (true) {
+      const { bytesRead } = await file.read(buffer);
+      if (!bytesRead) return digest.digest('hex');
+      digest.update(buffer.subarray(0, bytesRead));
+    }
+  } finally {
+    await file.close();
+  }
+}
+
 export async function dependencyFiles(root = projectRoot) {
   const files: ResourceHashes['files'] = {};
   const entries = [];
@@ -163,18 +177,25 @@ export async function dependencyFiles(root = projectRoot) {
     }
   }
   assert(entries.length > 0, '설치된 의존성이 없습니다.');
-  for (let offset = 0; offset < entries.length; offset += 16) {
-    const batch = await Promise.all(entries.slice(offset, offset + 16).map(async entry => {
+  const queue = entries.values();
+  async function verifyNextFiles() {
+    const buffer = Buffer.allocUnsafe(128 * 1024);
+    for (const entry of queue) {
       const full = resolve(entry.parentPath, entry.name);
       const path = portable(relative(root, full));
       const link = entry.isSymbolicLink();
       assert(link || entry.isFile(), `지원하지 않는 리소스: ${path}`);
       const sha256 = link
         ? hashBytes(portable(relative(root, await within(root, path))))
-        : await hashFile(full);
-      return [path, { kind: link ? 'link' : 'file', sha256 }] as const;
-    }));
-    for (const [path, fingerprint] of batch) files[path] = fingerprint;
+        : await hashDependency(full, buffer);
+      files[path] = { kind: link ? 'link' : 'file', sha256 };
+    }
+  }
+  try {
+    await Promise.all(Array.from({ length: Math.min(entries.length, 8) }, verifyNextFiles));
+  } finally {
+    // 읽기 실패 시 남은 파일 배정 중단
+    entries.length = 0;
   }
   return files;
 }
