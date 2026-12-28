@@ -11,7 +11,10 @@ const commands = {
 };
 const workspaces = process.argv.slice(2);
 const children = (workspaces.length ? workspaces : Object.keys(commands)).map(workspace =>
-  spawn(process.execPath, commands[workspace], { cwd: `${root}/${workspace}`, stdio: 'inherit' }));
+  spawn(process.execPath, commands[workspace], {
+    cwd: `${root}/${workspace}`,
+    stdio: workspace === 'server' ? ['inherit', 'inherit', 'inherit', 'ipc'] : 'inherit',
+  }));
 let stopping = false;
 function stop(code = 0) {
   if (stopping) return;
@@ -20,6 +23,9 @@ function stop(code = 0) {
   process.exitCode = code;
 }
 for (const child of children) {
+  child.on('message', message => {
+    if (message === 'prompt-optimizer:closed') stop();
+  });
   child.on('error', () => stop(1));
   child.on('exit', (code) => stop(code ?? 1));
 }

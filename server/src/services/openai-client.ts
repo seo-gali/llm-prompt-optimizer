@@ -5,12 +5,14 @@ import type { RevisionRequest } from '../schemas/requests.ts';
 import { teacherInstructions } from './prompt-reviser.ts';
 
 export function createPromptReviser(config: Config, fetcher: typeof fetch = fetch, timeoutMs = 60_000) {
-  return async (input: RevisionRequest) => {
-    if (!config.openaiApiKey || !config.openaiModel) {
+  return async (input: RevisionRequest, cancel?: AbortSignal) => {
+    cancel?.throwIfAborted();
+    const { openaiApiKey: apiKey, openaiModel: model } = config;
+    if (!apiKey || !model) {
       throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'OpenAI Teacher 설정이 없습니다. 서버의 OPENAI_API_KEY와 OPENAI_MODEL을 설정해 주세요.');
     }
     const client = new OpenAI({
-      apiKey: config.openaiApiKey,
+      apiKey,
       baseURL: 'https://api.openai.com/v1',
       maxRetries: 0,
       logLevel: 'off',
@@ -18,18 +20,21 @@ export function createPromptReviser(config: Config, fetcher: typeof fetch = fetc
       fetch: fetcher,
     });
     try {
+      const timeout = AbortSignal.timeout(timeoutMs);
+      const signal = cancel ? AbortSignal.any([cancel, timeout]) : timeout;
       const response = await client.responses.create({
-        model: config.openaiModel,
+        model,
         instructions: teacherInstructions,
         input: [{ role: 'user', content: JSON.stringify(input) }],
         store: false,
-      }, { signal: AbortSignal.timeout(timeoutMs) });
+      }, { signal });
       const revisedPrompt = response.output_text?.trim();
       if (response.status !== 'completed' || !revisedPrompt || revisedPrompt.length > 8000) {
         throw new ApiError(502, 'UPSTREAM_ERROR', 'OpenAI Teacher 수정안이 비어 있거나, 미완료이거나, 8000자를 초과했습니다.');
       }
-      return { revisedPrompt, teacherModel: config.openaiModel };
+      return { revisedPrompt, teacherModel: model };
     } catch (error) {
+      cancel?.throwIfAborted();
       if (error instanceof ApiError) throw error;
       const status = error instanceof OpenAI.APIError ? error.status : undefined;
       if (status === 408 || error instanceof OpenAI.APIConnectionTimeoutError || error instanceof OpenAI.APIUserAbortError) {

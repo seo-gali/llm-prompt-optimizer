@@ -1,5 +1,5 @@
 import express from 'express';
-import type { ErrorRequestHandler, RequestHandler } from 'express';
+import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -9,6 +9,15 @@ import { studentRequest, revisionRequest } from './schemas/requests.ts';
 import { createOllamaClient, type ModelVerifier } from './services/ollama-client.ts';
 import { createPromptReviser } from './services/openai-client.ts';
 import { recordedModels } from './resource-integrity.ts';
+
+function connectionSignal(res: Response) {
+  const controller = new AbortController();
+  if (res.destroyed) controller.abort();
+  else res.once('close', () => {
+    if (!res.writableEnded) controller.abort();
+  });
+  return controller.signal;
+}
 
 export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyModel?: ModelVerifier, ollamaTimeoutMs?: number) {
   const app = express();
@@ -46,21 +55,20 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
   };
 
   app.get('/api/models', async (_req, res) => {
-    res.json({ models: await ollama.models() });
+    const models = await ollama.models(connectionSignal(res));
+    if (!res.destroyed) res.json({ models });
   });
   app.post('/api/student/run', serial(async (req, res) => {
     const input = studentRequest.safeParse(req.body);
     if (!input.success) throw new ApiError(400, 'INVALID_INPUT', 'Student 모델과 프롬프트(1~8000자)를 확인해 주세요.');
-    const controller = new AbortController();
-    res.once('close', () => {
-      if (!res.writableEnded) controller.abort();
-    });
+    const signal = connectionSignal(res);
     if (req.get('Accept') !== 'application/x-ndjson') {
-      res.json(await ollama.run(input.data, controller.signal));
+      const result = await ollama.run(input.data, signal);
+      if (!res.destroyed) res.json(result);
       return;
     }
     res.set('Content-Type', 'application/x-ndjson; charset=utf-8');
-    const result = await ollama.run(input.data, controller.signal, progress => {
+    const result = await ollama.run(input.data, signal, progress => {
       if (!res.destroyed) res.write(JSON.stringify(progress) + '\n');
     });
     if (!res.destroyed) res.end(JSON.stringify(result) + '\n');
@@ -68,10 +76,12 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
   app.post('/api/prompts/revise', serial(async (req, res) => {
     const input = revisionRequest.safeParse(req.body);
     if (!input.success) throw new ApiError(400, 'INVALID_INPUT', '프롬프트(1~8000자), Student 결과(1~16000자), 피드백(1~4000자)을 확인해 주세요.');
+    const signal = connectionSignal(res);
     if (!Object.hasOwn(await recordedModels(), input.data.model)) {
       throw new ApiError(400, 'INVALID_INPUT', '먼저 로컬 Student를 실행해 주세요.');
     }
-    res.json(await revise(input.data));
+    const result = await revise(input.data, signal);
+    if (!res.destroyed) res.json(result);
   }));
 
   const clientDirectory = fileURLToPath(new URL('../../client/dist/', import.meta.url));

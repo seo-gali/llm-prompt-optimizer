@@ -270,10 +270,16 @@ export async function recordedModels(root = projectRoot) {
   return models;
 }
 
+function recordDigest(resource: ModelFiles) {
+  return hashBytes(JSON.stringify([resource.source, Object.entries(resource.files).sort()]));
+}
+
 async function loadOrRegisterModel(root: string, directory: string, model: string, reportedDigest: string,
-  previous: ModelFiles | undefined, signal?: AbortSignal, report?: ProgressHandler) {
+  previous: string | undefined, signal?: AbortSignal, report?: ProgressHandler) {
   const models = await recordedModels(root);
-  if (previous) assert.deepEqual(models[model], previous, '서버 실행 중 모델 해시 기록 변경');
+  if (previous) {
+    assert(Object.hasOwn(models, model) && recordDigest(models[model]) === previous, '서버 실행 중 모델 해시 기록 변경');
+  }
   if (!Object.hasOwn(models, model)) {
     assert(!Object.keys(models).some(id => id.toLowerCase() === model.toLowerCase()), '모델 이름 대소문자 불일치');
     const { apiDigest, ...resource } = await modelFiles(model, directory, true);
@@ -310,18 +316,28 @@ async function modelFileState(files: ModelFiles['files'], directory: string, sig
   }));
 }
 
-export function createModelVerifier(root = projectRoot, directory = modelDirectory()) {
+export function createModelVerifier(root = projectRoot, directory = modelDirectory(), idleMs = 30 * 60_000) {
   type State = Awaited<ReturnType<typeof modelFileState>>;
-  const verified = new Map<string, { resource: ModelFiles; digest: string; state?: State }>();
+  const verified = new Map<string, { digest: string; state: State; timer: NodeJS.Timeout }>();
+  const maxEntries = 8;
+  // 캐시 만료 후에도 등록 기록 변경 감지
+  const pins = new Map<string, string>();
+
+  function remove(id: string) {
+    const entry = verified.get(id);
+    if (entry) {
+      clearTimeout(entry.timer);
+      verified.delete(id);
+    }
+    return entry;
+  }
 
   return async function registerAndVerifyModel(model: string, reportedDigest?: string, signal?: AbortSignal, report?: ProgressHandler) {
     assert(isModelId(model) && reportedDigest && /^[a-f0-9]{64}$/.test(reportedDigest), '모델 ID 또는 digest 오류');
-    const previous = verified.get(model);
-    const saved = previous?.state;
-    if (previous) previous.state = undefined;
-    const resource = await loadOrRegisterModel(root, directory, model, reportedDigest, previous?.resource, signal, report);
+    const previous = remove(model);
+    const resource = await loadOrRegisterModel(root, directory, model, reportedDigest, pins.get(model), signal, report);
     const state = await modelFileState(resource.files, directory, signal);
-    const reuse = previous?.digest === reportedDigest && isDeepStrictEqual(state, saved);
+    const reuse = previous?.digest === reportedDigest && isDeepStrictEqual(state, previous.state);
     if (!reuse) {
       await verifyModelFiles(resource.files, directory, signal, report);
       assert.deepEqual(await modelFileState(resource.files, directory, signal), state, '모델 검증 중 파일 변경');
@@ -329,7 +345,10 @@ export function createModelVerifier(root = projectRoot, directory = modelDirecto
     const digest = await verifyManifest(model, resource, directory, reportedDigest);
     signal?.throwIfAborted();
     if (digest === reportedDigest) {
-      verified.set(model, { resource, digest, state });
+      if (!pins.has(model)) pins.set(model, recordDigest(resource));
+      if (verified.size >= maxEntries) remove(verified.keys().next().value!);
+      const timer = setTimeout(() => verified.delete(model), idleMs).unref();
+      verified.set(model, { digest, state, timer });
       if (reuse) report?.({ stage: 'verifying', percent: 100 });
     }
     return digest;

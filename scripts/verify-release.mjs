@@ -55,6 +55,7 @@ try {
 
   step = 'http';
   const { createApp } = await import('../server/dist/app.js');
+  const { listenLocal } = await import('../server/dist/local-server.js');
   const { readConfig } = await import('../server/dist/config.js');
   const config = readConfig({ OLLAMA_BASE_URL: student ? process.env.OLLAMA_BASE_URL : undefined });
   let useOllama = false;
@@ -75,7 +76,7 @@ try {
       { name: '../unsafe:latest', capabilities: ['completion'], digest },
     ] }));
   };
-  server = createApp(config, fetcher).listen(0, '127.0.0.1');
+  server = listenLocal(createApp(config, fetcher), 0);
   await once(server, 'listening');
   const origin = `http://127.0.0.1:${server.address().port}`;
   const get = path => fetch(`${origin}${path}`, { redirect: 'error', signal: AbortSignal.timeout(5_000) });
@@ -108,7 +109,7 @@ try {
   report.steps.modelVerification = await checkModelVerification(createApp, config, output);
 
   step = 'browser';
-  const { tooling } = JSON.parse(await readFile(resolve(projectRoot, 'resource-hashes.json'), 'utf8'));
+  const { tooling, models: recorded } = JSON.parse(await readFile(resolve(projectRoot, 'resource-hashes.json'), 'utf8'));
   const chrome = tooling.browser;
   const executablePath = await checkBrowser(chrome, message => {
     throw new Error(`브라우저 ${message} (${chrome.source})`);
@@ -121,11 +122,11 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
   report.steps.browser = { ...await runBrowserE2E(page, origin), version: browser.version() };
+  step = 'disconnect';
+  const { checkDisconnect } = await import('../tests/disconnect-e2e.js');
+  report.steps.disconnect = await checkDisconnect(browser, createApp, config, Object.keys(recorded)[0]);
   step = 'guide';
   report.steps.guide = await checkGuide(browser, resolve(projectRoot, 'index.html'));
-  await browser.close();
-  browser = undefined;
-
   if (student) {
     step = 'student';
     useOllama = true;

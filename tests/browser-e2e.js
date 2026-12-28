@@ -23,6 +23,7 @@ export async function runBrowserE2E(page, origin) {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
   const handler = async (route) => {
     const path = new URL(route.request().url()).pathname;
+    if (path === '/api/window') return route.continue();
     const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
     let response;
     if (path === '/api/models') {
@@ -219,7 +220,7 @@ export async function runBrowserE2E(page, origin) {
     await page.getByRole('alert').filter({ hasText: 'Ollama 모델 조회' }).waitFor();
     assert(await page.getByLabel('최초 프롬프트').inputValue() === '모델 없음', '연결 오류 시 입력 유지');
     assert(errors.length === 0, `브라우저 예외: ${errors.join(', ')}`);
-    return { result: 'PASS', mode: '모든 API 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: [
+    return { result: 'PASS', mode: '모델 조회·Student·Teacher 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: [
       '본문 바로가기, 키보드 포커스 순서와 테두리, 접근성 트리 입력 이름', '입력 검증, 오류 복구, 임시 저장 선택과 복원 및 삭제',
       '작업 카드 4단계와 밝은/어두운 테마, 중지/실패 상태', '경과 시간과 중지 후 입력 보존', '기존/신규 모델 최초 실행 및 만족 Teacher 0회',
       '명시적 수정/중복 차단', '편집/복사/UTF-8 TXT', 'Teacher 429 및 Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음',

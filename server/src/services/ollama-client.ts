@@ -66,6 +66,7 @@ export function createOllamaClient(
   verifyModel: ModelVerifier = createModelVerifier(),
 ) {
   async function request(path: string, body?: Record<string, unknown>, cancel?: AbortSignal, report?: ProgressHandler) {
+    cancel?.throwIfAborted();
     const chat = path === '/api/chat';
     const watchdog = new AbortController();
     const wait = timeoutMs ?? (chat ? 240_000 : 15_000);
@@ -80,6 +81,7 @@ export function createOllamaClient(
         redirect: 'error',
       });
       if (!response.ok) {
+        await response.body?.cancel().catch(() => {});
         if (body && response.status === 404) {
           throw new ApiError(404, 'MODEL_NOT_FOUND', 'Ollama에 선택한 Student 모델이 없습니다.');
         }
@@ -88,6 +90,7 @@ export function createOllamaClient(
       if (chat) return await readAnswer(response, () => timer.refresh(), report);
       return await response.json();
     } catch (error) {
+      cancel?.throwIfAborted();
       if (error instanceof ApiError) throw error;
       if (watchdog.signal.aborted || (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name))) {
         const reason = chat ? 'Ollama에서 답변 생성이 진행되지 않았습니다.' : 'Ollama가 모델 조회에 응답하지 않았습니다.';
@@ -115,10 +118,12 @@ export function createOllamaClient(
     return info.data.capabilities ?? [];
   }
 
-  async function models() {
+  async function models(cancel?: AbortSignal) {
     const result = [];
-    for (const item of await installedModels()) {
-      const features: string[] = await capabilities(item).catch(() => []);
+    for (const item of await installedModels(cancel)) {
+      cancel?.throwIfAborted();
+      const features: string[] = await capabilities(item, cancel).catch(() => []);
+      cancel?.throwIfAborted();
       if (features.includes('completion')) {
         result.push({ id: item.name, available: /^[a-f0-9]{64}$/.test(item.digest ?? '') });
       }

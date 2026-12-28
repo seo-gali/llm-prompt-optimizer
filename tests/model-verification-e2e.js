@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, rename, utimes, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 export async function checkModelVerification(createApp, config, output) {
   const { createModelVerifier } = await import('../server/dist/resource-integrity.js');
   const root = join(output, 'model-fixture');
-  const model = 'fixture:latest';
+  let model = 'fixture:latest';
   const hash = data => createHash('sha256').update(data).digest('hex');
   const weights = 'fixture weights';
   const blob = join(root, 'blobs', 'sha256-' + hash(weights));
@@ -34,8 +35,8 @@ export async function checkModelVerification(createApp, config, output) {
     return Response.json({ message: { content: '완료' }, done: true });
   };
   const checks = {};
-  async function session(scenario) {
-    const server = createApp(config, fetcher, createModelVerifier(root, root)).listen(0, '127.0.0.1');
+  async function session(scenario, idleMs) {
+    const server = createApp(config, fetcher, createModelVerifier(root, root, idleMs)).listen(0, '127.0.0.1');
     try {
       await once(server, 'listening');
       await scenario(async (name, expected) => {
@@ -55,7 +56,7 @@ export async function checkModelVerification(createApp, config, output) {
           const progress = events.filter(event => event.stage === 'verifying').map(event => event.percent);
           if (expected === 'reuse') assert.deepEqual(progress, [100], name);
           else assert(progress[0] === 0 && progress.at(-1) === 100, name);
-          assert.equal(events.some(event => event.stage === 'registering'), name === 'first', name);
+          assert.equal(events.some(event => event.stage === 'registering'), expected === 'register', name);
         }
         checks[name] = expected;
       });
@@ -66,7 +67,7 @@ export async function checkModelVerification(createApp, config, output) {
   }
 
   await session(async run => {
-    await run('first', 'full');
+    await run('first', 'register');
     await run('repeat', 'reuse');
     await utimes(blob, 1000, 1000);
     await run('modifiedTime', 'full');
@@ -79,7 +80,32 @@ export async function checkModelVerification(createApp, config, output) {
     digest = hash(bytes);
     await run('recovered', 'full');
     await run('repeatAfterRecovery', 'reuse');
+    for (let i = 1; i <= 8; i++) {
+      if (i === 8) {
+        model = 'fixture:latest';
+        await run('refreshRecent', 'reuse');
+      }
+      model = 'fixture:v' + i;
+      await writeFile(join(dirname(manifest), 'v' + i), bytes);
+      await run('newModel' + i, 'register');
+    }
+    model = 'fixture:latest';
+    await run('recentRetained', 'reuse');
+    model = 'fixture:v1';
+    const pin = join(root, '.model-hashes', hash(model) + '.json');
+    await rename(pin, pin + '.held');
+    try {
+      await run('missingPinAfterEviction', 'blocked');
+    } finally {
+      await rename(pin + '.held', pin);
+    }
+    await run('oldestEvicted', 'full');
+    model = 'fixture:latest';
   });
-  await session(run => run('restart', 'full'));
+  await session(async run => {
+    await run('restart', 'full');
+    await delay(150);
+    await run('idleExpired', 'full');
+  }, 75);
   return { result: 'PASS', ollama: 'mock', chats, checks };
 }
