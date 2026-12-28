@@ -179,14 +179,14 @@ export async function dependencyFiles(root = projectRoot) {
   return files;
 }
 
-async function hashes(root: string) {
-  const record = JSON.parse(await readFile(resolve(root, 'resource-hashes.json'), 'utf8')) as ResourceHashes;
+function parseHashes(bytes: Buffer) {
+  const record = JSON.parse(bytes.toString('utf8')) as ResourceHashes;
   assert(record.format === 1 && record.platform === process.platform && record.arch === process.arch, '해시 기록 형식 또는 운영체제/아키텍처 불일치');
   return record;
 }
 
 export async function verifyDependencies(root = projectRoot) {
-  const record = await hashes(root);
+  const record = parseHashes(await readFile(resolve(root, 'resource-hashes.json')));
   assert(await hashFile(resolve(root, 'pnpm-lock.yaml')) === record.lockfileSha256, 'pnpm-lock.yaml 해시 불일치');
   assert(await hashFile(resolve(root, 'pnpm-workspace.yaml')) === record.workspaceSha256, 'pnpm-workspace.yaml 해시 불일치');
   const actual = await dependencyFiles(root);
@@ -253,8 +253,16 @@ export async function verifyModelFiles(files: Record<string, string>, directory:
 
 const pinName = (id: string) => hashBytes(id.toLowerCase()) + '.json';
 
+let commonModels: { digest: string; models: ResourceHashes['models'] } | undefined;
+
 export async function recordedModels(root = projectRoot) {
-  const { models } = await hashes(root);
+  const bytes = await readFile(resolve(root, 'resource-hashes.json'));
+  const digest = hashBytes(bytes);
+  if (commonModels?.digest !== digest) {
+    commonModels = { digest, models: parseHashes(bytes).models };
+  }
+  // 로컬 등록 기록과 공통 목록 분리
+  const models = structuredClone(commonModels.models);
   const directory = resolve(root, '.model-hashes');
   const files = await readdir(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];

@@ -19,9 +19,11 @@ export async function checkModelVerification(createApp, config, output) {
   });
   await mkdir(dirname(manifest), { recursive: true });
   await mkdir(dirname(blob));
-  await writeFile(join(root, 'resource-hashes.json'), JSON.stringify({
+  const ledger = join(root, 'resource-hashes.json');
+  const original = JSON.stringify({
     format: 1, platform: process.platform, arch: process.arch, models: {},
-  }));
+  });
+  await writeFile(ledger, original);
   await writeFile(manifest, bytes);
   await writeFile(join(root, 'blobs', 'sha256-' + hash('{}')), '{}');
   await writeFile(blob, weights);
@@ -69,6 +71,10 @@ export async function checkModelVerification(createApp, config, output) {
   await session(async run => {
     await run('first', 'register');
     await run('repeat', 'reuse');
+    await writeFile(ledger, original.replace('"format":1', '"format":0'));
+    await run('changedLedger', 'blocked');
+    await writeFile(ledger, original);
+    await run('ledgerRestored', 'full');
     await utimes(blob, 1000, 1000);
     await run('modifiedTime', 'full');
     await writeFile(blob, weights.slice(0, -1) + '!');
