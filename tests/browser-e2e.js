@@ -46,6 +46,13 @@ export async function runBrowserE2E(page, origin) {
   await page.route(`${origin}/api/**`, handler);
   try {
     await page.goto(origin);
+    const head = await page.evaluate(() => ({ title: document.title,
+      description: document.querySelector('meta[name=description]')?.content, icon: document.querySelector('link[rel=icon]')?.getAttribute('href') }));
+    assert(head.title.includes('LLM Prompt Optimizer') && head.description && head.icon === '/favicon.svg', '제목, 설명, 파비콘');
+    assert((await page.request.get(origin + head.icon)).ok(), '파비콘 응답');
+    assert((await page.locator('footer').innerText()).includes(String(new Date().getFullYear())), '저작권 연도');
+    assert(await page.locator('[placeholder]').count() === 0, '플레이스홀더 없음');
+    assert(await page.evaluate(() => [...document.querySelectorAll('a[href^="#"]')].every(a => document.getElementById(a.hash.slice(1)))), '문서 내 링크');
     await page.getByRole('button', { name: '모델 새로고침' }).waitFor();
     await page.waitForFunction(() => !document.querySelector('#student-model').disabled);
     assert(await page.locator('#student-model option').count() === modelIds.length, 'Student 모델 수');
@@ -153,7 +160,7 @@ export async function runBrowserE2E(page, origin) {
     const edited = '  편집한 한글 프롬프트\n요청한 코드만 작성하세요.  ';
     await page.getByLabel('현재 편집 프롬프트').fill(edited);
     await page.getByRole('button', { name: '프롬프트 복사' }).click();
-    await page.getByRole('status').filter({ hasText: '현재 편집 프롬프트를 복사했습니다.' }).waitFor();
+    await page.getByRole('status').filter({ hasText: '프롬프트를 복사했습니다.' }).waitFor();
     const copied = await page.evaluate(() => navigator.clipboard.readText());
     assert(copied.replace(/\r\n/g, '\n') === edited, '현재 편집 프롬프트 복사');
     const downloadPromise = page.waitForEvent('download');
@@ -180,6 +187,12 @@ export async function runBrowserE2E(page, origin) {
     await page.getByRole('alert').filter({ hasText: 'Ollama Student' }).waitFor();
     assert(await card.getAttribute('data-state') === 'failed', '실패 위치 표시');
     assert(await page.getByLabel('현재 편집 프롬프트').inputValue() === edited, 'Student 오류 시 편집 유지');
+    // 실행하지 않은 수정안은 확정 결과의 프롬프트로 내보내지 않음
+    await page.getByRole('button', { name: '결과 확정' }).click();
+    await page.getByRole('button', { name: '프롬프트 복사' }).click();
+    await page.getByRole('status').filter({ hasText: '프롬프트를 복사했습니다.' }).waitFor();
+    assert(await page.evaluate(() => navigator.clipboard.readText()) === '코드를 작성하세요.', '확정 결과를 만든 프롬프트 복사');
+    await page.getByRole('button', { name: '개선 요청', exact: true }).click();
     assert((await page.getByRole('article', { name: '현재 결과', exact: true }).innerText()).includes(output), 'Student 오류 시 결과 유지');
     studentError = null;
     output = '두 번째 응답: 편집 프롬프트 재실행 결과';
@@ -197,6 +210,20 @@ export async function runBrowserE2E(page, origin) {
       const dimensions = await page.evaluate(() => ({ viewport: innerWidth, scroll: document.documentElement.scrollWidth }));
       assert(dimensions.scroll <= dimensions.viewport, `가로 오버플로 ${width}: ${JSON.stringify(dimensions)}`);
     }
+    await page.setViewportSize({ width: 375, height: 800 });
+    const menu = page.getByRole('button', { name: '작업 메뉴' });
+    await menu.focus();
+    await page.keyboard.press('Enter');
+    const nav = page.getByRole('navigation', { name: '작업 위치' });
+    await nav.waitFor();
+    await page.keyboard.press('Escape');
+    await nav.waitFor({ state: 'hidden' });
+    await expectFocus('.mobile-menu');
+    await menu.click();
+    await nav.getByRole('link', { name: '프롬프트 보관' }).click();
+    await nav.waitFor({ state: 'hidden' });
+    await page.getByRole('link', { name: 'LLM Prompt Optimizer' }).click();
+    assert(new URL(page.url()).hash === '#workspace', '로고 클릭');
     await save.check();
     await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === 'x'.repeat(1000));
     await page.getByRole('button', { name: '새 작업', exact: true }).click();
@@ -219,11 +246,15 @@ export async function runBrowserE2E(page, origin) {
     await page.getByRole('button', { name: '모델 새로고침' }).click();
     await page.getByRole('alert').filter({ hasText: 'Ollama 모델 조회' }).waitFor();
     assert(await page.getByLabel('최초 프롬프트').inputValue() === '모델 없음', '연결 오류 시 입력 유지');
+    const missing = await page.goto(origin + '/없는-주소');
+    assert(missing.status() === 404, '맞춤 404 상태');
+    await page.getByRole('link', { name: '작업 화면으로' }).click();
+    await page.getByRole('button', { name: '모델 새로고침' }).waitFor();
     assert(errors.length === 0, `브라우저 예외: ${errors.join(', ')}`);
     return { result: 'PASS', mode: '모델 조회·Student·Teacher 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: [
       '본문 바로가기, 키보드 포커스 순서와 테두리, 접근성 트리 입력 이름', '입력 검증, 오류 복구, 임시 저장 선택과 복원 및 삭제',
       '작업 카드 4단계와 밝은/어두운 테마, 중지/실패 상태', '경과 시간과 중지 후 입력 보존', '기존/신규 모델 최초 실행 및 만족 Teacher 0회',
-      '명시적 수정/중복 차단', '편집/복사/UTF-8 TXT', 'Teacher 429 및 Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음',
+      '명시적 수정/중복 차단', '편집/복사/UTF-8 TXT', 'Teacher 429 및 Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음', '제목/설명/파비콘/저작권/문서 내 링크', '확정 프롬프트 내보내기, 모바일 메뉴, 로고, 404',
     ] };
   } finally {
     await page.unroute(`${origin}/api/**`, handler);

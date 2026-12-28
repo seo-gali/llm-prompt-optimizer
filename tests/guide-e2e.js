@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { pathToFileURL } from 'node:url';
+import { access } from 'node:fs/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export async function checkGuide(browser, file) {
   const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' });
@@ -45,8 +46,41 @@ export async function checkGuide(browser, file) {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.evaluate(() => { document.documentElement.style.zoom = '200%'; });
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '소개 페이지 200% 확대 시 가로 넘침');
+    await page.evaluate(() => { document.documentElement.style.zoom = ''; });
+    await page.setViewportSize({ width: 375, height: 800 });
+    const menu = page.getByRole('button', { name: '메뉴', exact: true });
+    const nav = page.getByRole('navigation', { name: '페이지 메뉴' });
+    assert(!await nav.isVisible(), '모바일 메뉴 초기 접힘');
+    await menu.click();
+    await nav.waitFor();
+    await page.keyboard.press('Escape');
+    await nav.waitFor({ state: 'hidden' });
+    await menu.click();
+    await nav.getByRole('link', { name: '설치 및 실행' }).click();
+    await nav.waitFor({ state: 'hidden' });
+    await page.getByRole('link', { name: 'LLM Prompt Optimizer' }).first().click();
+    const root = new URL('./', pathToFileURL(file));
+    for (const name of ['index.html', '404.html']) {
+      await page.goto(new URL(name, root).href);
+      const links = await page.evaluate(() => [...document.querySelectorAll('a[href], link[href], img[src]')]
+        .map(el => el.getAttribute('href') ?? el.getAttribute('src')).filter(Boolean));
+      for (const link of links) {
+        if (/^https?:/.test(link)) continue;
+        const target = new URL(link, new URL(name, root));
+        await access(fileURLToPath(target));
+        if (target.hash && target.pathname.endsWith(name)) assert(await page.evaluate(id => !!document.getElementById(id), target.hash.slice(1)), name + ' 앵커 ' + link);
+      }
+      assert((await page.title()).includes('LLM Prompt Optimizer'));
+      assert(await page.locator('meta[name=description]').getAttribute('content'));
+      assert((await page.locator('footer').innerText()).includes(String(new Date().getFullYear())), name + ' 저작권 연도');
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' 모바일 가로 넘침');
+    }
+    for (const image of ['input', 'feedback', 'editor', 'comparison']) {
+      await page.goto(new URL(`assets/prompt-${image}.webp`, root).href);
+      assert(await page.evaluate(() => document.images[0].naturalWidth > 0), image);
+    }
     assert.deepEqual(errors, []);
-    return { result: 'PASS', widths, checks: ['본문 바로가기', '4단계 키보드 탐색과 이미지 대체 텍스트', '확대 창 이름과 Escape 포커스 복귀', 'CSS 200% 확대'] };
+    return { result: 'PASS', widths, checks: ['본문 바로가기', '4단계 키보드 탐색과 이미지 대체 텍스트', '확대 창 이름과 Escape 포커스 복귀', 'CSS 200% 확대', '모바일 메뉴', '로컬 링크와 앵커, 제목, 설명, 저작권, 404'] };
   } finally {
     await page.close();
   }

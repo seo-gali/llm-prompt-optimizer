@@ -104,6 +104,10 @@ try {
   const { checkSlowStudent } = await import('../tests/slow-student-e2e.js');
   report.steps.slowStudent = await checkSlowStudent(createApp, config);
 
+  step = 'load';
+  const { checkLoad } = await import('../tests/load-e2e.js');
+  report.steps.load = await checkLoad(createApp, config, output);
+
   step = 'modelVerification';
   const { checkModelVerification } = await import('../tests/model-verification-e2e.js');
   report.steps.modelVerification = await checkModelVerification(createApp, config, output);

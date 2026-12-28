@@ -3,172 +3,191 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LLM Prompt Optimizer | 로컬 LLM 프롬프트 최적화</title>
-  <meta name="description" content="Ollama로 프롬프트를 실행하고 피드백을 반영한 수정안을 같은 모델로 비교하는 방법을 화면 예시로 알아보세요.">
+  <title>LLM Prompt Optimizer · Ollama 프롬프트 비교와 설치 가이드</title>
+  <meta name="description" content="같은 Ollama 모델에서 프롬프트를 수정하기 전과 후의 답변을 비교해 보세요. 회의 메모로 따라 하는 네 단계 예시와 Windows 설치 방법을 안내합니다.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <style>
     :root {
-      --ink: #101f3e;
-      --muted: #51627d;
-      --blue: #265bef;
-      --line: #dce5f2;
-      --pale: #f4f8ff;
-      font: 16px/1.65 system-ui, sans-serif;
-      color: var(--ink);
-      scroll-behavior: smooth;
-      scroll-padding-top: 96px;
+      color-scheme: light dark;
+      --paper: #f7f7f2;
+      --panel: #fffefa;
+      --wash: #eff3ed;
+      --ink: #152633;
+      --muted: #4d626c;
+      --accent: #006859;
+      --line: #d0dcd7;
+      --focus: #005fb0;
+      font: 16px/1.7 system-ui, "Malgun Gothic", sans-serif;
       word-break: keep-all;
+      overflow-wrap: anywhere;
+      scroll-padding-block: 1.5rem;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #0e1d27;
+        --panel: #182e3a;
+        --wash: #122832;
+        --ink: #edf6f5;
+        --muted: #b3cacd;
+        --accent: #77dfc9;
+        --line: #35505a;
+        --focus: #a7d6ff;
+      }
     }
     * { box-sizing: border-box }
-    body, h1, h2, h3, p, figure, ol, pre { margin: 0 }
-    body { letter-spacing: -.025em }
-    h1, h2, h3, strong { font-weight: 400 }
-    pre, code, kbd { font-family: inherit }
-    h1, h2, h3 { line-height: 1.28; letter-spacing: -.055em }
-    h2 { font-size: 1.25rem }
-    a { color: inherit; text-decoration: none }
-    button { font: inherit; letter-spacing: inherit; color: inherit; background: none; padding: 0; border: 0; cursor: pointer }
-    button, a { -webkit-tap-highlight-color: transparent }
-    :focus-visible { outline: 3px solid #1548b4; outline-offset: 4px; box-shadow: 0 0 0 4px white }
-    .terminal :focus-visible { outline-color: #9aeedd; box-shadow: none }
-    .skip-link { position: fixed; z-index: 3; left: 16px; top: 12px; background: white; padding: 12px 16px; transform: translateY(-160%) }
+    body, h1, h2, h3, p, ol, pre, figure { margin: 0 }
+    body { color: var(--ink); background: var(--paper); letter-spacing: -.022em }
+    h1, h2, h3 { line-height: 1.27; letter-spacing: -.05em; text-wrap: balance }
+    h2 { font-size: clamp(1.6rem, 3vw, 2.45rem) }
+    h3 { font-size: 1.15rem }
+    p { text-wrap: pretty }
+    strong { color: var(--ink) }
+    img, svg { display: block; max-width: 100% }
+    img { height: auto }
+    svg { flex-shrink: 0 }
+    code, kbd { font: inherit; letter-spacing: 0 }
+    a { color: var(--accent); text-underline-offset: .24em }
+    a:hover { text-decoration-thickness: .14em }
+    button { border: 0; background: none; color: inherit; padding: 0; font: inherit; letter-spacing: inherit }
+    button, summary { cursor: pointer }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px }
+    main:focus { outline-offset: -3px }
+    .skip-link { position: fixed; z-index: 3; left: 1rem; top: 1rem; background: var(--panel); padding: .7rem 1rem; transform: translateY(-180%) }
     .skip-link:focus { transform: none }
-    main:focus { outline-offset: -4px }
-    img { display: block; width: 100%; height: auto }
-    svg { display: block; flex-shrink: 0 }
-    .wrap { width: min(1140px, 89%); margin: auto }
-    .row, .brand, .btn, nav, .buttons { display: flex; align-items: center }
-    .row { justify-content: space-between; gap: 24px }
-    .brand { gap: 11px; font-size: 1.25rem; letter-spacing: -.055em }
-    header { background: white; border-bottom: 1px solid #e5ebf6; position: sticky; top: 0; z-index: 2 }
-    header .wrap { height: 74px }
-    nav { gap: clamp(24px, 3vw, 48px); color: #37465e; font-size: .875rem }
-    nav a:hover, footer a:hover { color: var(--blue) }
-    .btn {
-      display: inline-flex; justify-content: center; gap: 10px; background: var(--blue); color: white;
-      border-radius: 12px; min-height: 56px; padding: 0 24px;
-      box-shadow: 0 6px 14px #295efd29; transition: transform .2s, background .2s;
+    .wrap { width: min(72rem, 100% - clamp(2.25rem, 10vw, 8rem)); margin-inline: auto }
+    .row, .brand, .buttons, nav, .btn, #menu-toggle, #copy { display: flex; align-items: center; gap: .65rem }
+    .row { justify-content: space-between }
+    .brand, nav a, .btn, .flow a { color: inherit; text-decoration: none }
+    header { border-bottom: 1px solid var(--line) }
+    header .wrap { min-height: 5rem; padding-block: .75rem }
+    .brand { font-size: 1.1rem; font-weight: 730; letter-spacing: -.045em; line-height: 1.25 }
+    nav { gap: clamp(1.35rem, 2.9vw, 2.7rem); font-size: .94rem; font-weight: 600 }
+    nav a { padding-block: .5rem }
+    nav a:hover, .brand:hover, summary:hover { color: var(--accent) }
+    #menu-toggle { display: none }
+    .btn, #menu-toggle {
+      min-height: 2.875rem; justify-content: center; border-radius: .7rem; background: var(--accent); color: var(--paper);
+      font-size: .96rem; line-height: 1.35; padding: .7rem 1.15rem; font-weight: 700;
     }
-    .btn:hover { transform: translateY(-2px); background: #1746c5 }
-    .github { background: #14213b; min-height: 41px; font-size: .875rem; padding: 0 16px; border-radius: 10px; box-shadow: none; gap: 8px }
-    .secondary { color: #263650; background: white; border: 1px solid #d3deef; box-shadow: 0 3px 6px #28427308 }
-    .secondary:hover { background: #eef4ff }
-    .buttons { gap: 12px; flex-wrap: wrap }
-    .hero {
-      background: radial-gradient(ellipse at 82% 40%, #dfebff 0%, transparent 58%), linear-gradient(114deg,#f7faff,#eef5ff);
-      overflow: hidden;
+    .btn.secondary, .btn.github, #menu-toggle { background: var(--panel); border: 1px solid var(--line); color: var(--ink) }
+    .btn.github { min-height: 2.625rem; font-size: .9rem; padding: .55rem .9rem }
+    .btn:hover, #menu-toggle:hover { background: var(--ink); color: var(--paper) }
+    .hero .wrap, .guide-body, .setup {
+      display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center;
+      gap: clamp(2rem, 5vw, 5rem);
     }
-    .hero .wrap { display: grid; grid-template-columns: 1.06fr 1fr; align-items: center; padding-block: 40px 45px }
-    .hero-text { position: relative; z-index: 1; padding: 30px 0 }
-    .hero-art { position: relative; width: 110%; margin-left: -4% }
-    .hero-art::before {
-      content: ""; position: absolute; inset: 1% 0; background: radial-gradient(#668acb55 1.1px, transparent 1.4px) 0 0 / 19px 19px;
-      mask-image: radial-gradient(ellipse, black 16%, transparent 71%);
+    .hero .wrap { padding-block: clamp(2.75rem, 5.5vw, 5rem) }
+    h1 { font-size: clamp(2rem, 4.65vw, 3.8rem); letter-spacing: -.068em; line-height: 1.18 }
+    h1 span, .step [aria-expanded=true] { color: var(--accent) }
+    .intro { margin-top: 1.35rem; color: var(--muted); font-size: clamp(1rem, 1.45vw, 1.2rem); max-width: 30em }
+    .buttons { margin-top: 2rem; flex-wrap: wrap; gap: .75rem }
+    .hero-art img { width: 100%; filter: hue-rotate(-42deg) saturate(.78) }
+    .flow { border-top: 1px solid var(--line); padding-block: clamp(2.5rem, 5vw, 4.5rem) }
+    .flow ol {
+      list-style: none; padding: 0; margin-top: 1.8rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: .9rem; counter-reset: step;
     }
-    .hero-art img { position: relative; aspect-ratio: 4/3 }
-    h1 { font-size: clamp(2rem, 4vw, 3.5rem); line-height: 1.23; margin: 18px 0 22px; letter-spacing: -.068em }
-    h1 span { color: var(--blue) }
-    .intro { color: var(--muted); font-size: 1rem; line-height: 1.8; margin-bottom: 32px }
-    .flow { container-type: inline-size; text-align: center; padding: 74px 0 82px }
-    .flow ol { list-style: none; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 0; gap: 40px; margin-top: 42px }
-    .flow li { position: relative }
-    .flow li + li::before {
-      content: ""; position: absolute; top: 60px; right: calc(100% - 17%); width: calc(34% + 40px);
-      height: 2px; background: repeating-linear-gradient(90deg,#c1cfe4 0 5px, transparent 5px 10px);
+    .flow li { counter-increment: step }
+    .flow a {
+      position: relative; display: block; height: 100%; padding: clamp(1rem, 1.6vw, 1.4rem);
+      border-radius: 1rem; border: 1px solid var(--line); background: var(--panel);
     }
-    .flow a { display: block; overflow-wrap: anywhere }
-    .flow svg { margin: 0 auto 20px; width: 142px; max-width: 100%; height: 122px; transition: transform .25s }
-    .flow a:hover svg { transform: translateY(-6px) }
-    .flow a:hover h3 { color: var(--blue) }
-    .flow h3 { font-size: 1.25rem }
-    .flow p { color: var(--muted); font-size: .875rem; margin: 10px auto 0; max-width: 224px }
-    .guide { background: var(--pale); padding: 80px 0 }
-    .guide-head p { color: var(--muted); margin-top: 10px }
-    .guide-body { display: grid; grid-template-columns: 36% 1fr; gap: 5%; margin: 36px 0 0; align-items: center }
-    .step { border-bottom: 1px solid #d8e3f3; padding: 18px 14px }
-    .step button { display: flex; gap: 14px; width: 100%; align-items: center; color: var(--muted); text-align: left; font-size: 1rem }
-    .step button::before { content: attr(data-step); font-size: .875rem; background: #e1eaf9; border-radius: 50%; display: grid; place-items: center; width: 30px; height: 30px; flex: none }
-    .step button:hover { color: var(--blue) }
-    .step button[aria-expanded="true"] { color: var(--blue) }
-    .step button[aria-expanded="true"]::before { background: var(--blue); color: white }
-    .step button::after { content: ""; margin-left: auto; width: 12px; height: 12px; flex: none; background: linear-gradient(currentColor 0 0) center/100% 2px no-repeat, linear-gradient(currentColor 0 0) center/2px 100% no-repeat }
-    .step button[aria-expanded="true"]::after { background-size: 100% 2px, 0 0 }
-    .step p { margin: 12px 6px 4px 44px; line-height: 1.85; font-size: .875rem; color: #394c6a }
-    .preview { width: 100%; position: relative; display: grid; place-items: center; aspect-ratio: 1.36; border-radius: 20px; background: #e2ecff; padding: 18px; cursor: zoom-in }
-    .preview img { max-height: 100%; object-fit: contain; border-radius: 9px; box-shadow: 0 8px 20px #1835681c }
-    .zoom { display: grid; place-items: center; position: absolute; right: 10px; bottom: 10px; border-radius: 10px; width: 42px; height: 42px; background: #142441; color: white }
-    figcaption { font-size: .875rem; color: var(--muted); margin-top: 12px; text-align: center }
-    dialog { padding: 0; border-radius: 16px; border: 0; max-width: min(96vw,1200px); background: white; color: inherit }
-    dialog::backdrop { background: #09152cbb }
-    dialog .row { padding: 10px 20px }
-    dialog button { font-size: 1.25rem; width: 42px; height: 42px; line-height: 1 }
-    dialog img { max-height: 77vh; object-fit: contain }
-    .setup { padding: 85px 0; display: grid; gap: 6%; grid-template-columns: 43% 51%; align-items: center }
-    .setup h2 { margin-bottom: 18px }
-    .setup p { color: var(--muted); line-height: 1.8 }
-    .setup a:not(.btn) { color: #234fc7; text-decoration: underline; text-underline-offset: 4px }
-    .setup .btn { margin-top: 22px; font-size: .875rem; min-height: 48px }
-    .models { display: flex; flex-wrap: wrap; gap: 7px; margin: 15px 0 0 }
-    .models code { font-size: .875rem; color: #194994; background: #edf4ff; padding: 5px 9px; border-radius: 6px }
-    .terminal { overflow: hidden; background: #101d39; color: white; border-radius: 16px; box-shadow: 0 15px 36px #1938721c }
-    .terminal .row { padding: 12px 22px; background: #1d2c4b; font-size: .875rem; color: #ccdbf7 }
-    .terminal button { display: flex; align-items: center; gap: 7px; min-height: 32px; font-family: inherit; color: white }
-    pre { padding: 26px; font-size: .875rem; line-height: 2.1; white-space: pre-wrap; overflow-wrap: anywhere; letter-spacing: -.01em; user-select: all }
-    pre span { color: #70eed2 }
-    .setup .address { font-size: .875rem; margin-top: 18px }
-    details { margin-top: 18px; border-top: 1px solid var(--line); padding-top: 14px }
-    summary { cursor: pointer }
-    details p { margin-top: 12px; font-size: .875rem; overflow-wrap: anywhere }
-    footer { padding: 26px 0; border-top: 1px solid var(--line); color: #4b5f7d; font-size: .875rem }
-    footer a { display: flex; gap: 7px; align-items: center }
-    @media (max-width: 950px) {
-      nav { gap: 18px }
-      .hero .wrap { grid-template-columns: 55% 45% }
-      .hero-art { width: 118%; margin-left: -10% }
-      .flow ol { gap: 20px }
-      .flow li + li::before { width: calc(34% + 20px) }
-      .flow h3 { font-size: 1.25rem }
-      .flow p { font-size: .875rem }
-      .guide-body { grid-template-columns: 41% 1fr; gap: 3% }
-      .step { padding: 14px 4px }
-      .step p { margin-left: 0 }
+    .flow a::before { content: counter(step, decimal-leading-zero); font-size: .86rem; font-weight: 600; color: var(--accent); position: absolute; right: 1.3rem; top: 1.3rem }
+    .flow svg { width: 4.7rem; margin-bottom: 1.25rem }
+    .flow p { color: var(--muted); margin-top: .6rem; font-size: .94rem }
+    .flow a:hover, .flow a:focus-visible, .preview:hover { border-color: var(--accent); box-shadow: 0 8px 22px #092f3710 }
+    .guide, .setup { padding-block: clamp(3rem, 7vw, 6rem) }
+    .guide { background: var(--wash); border-block: 1px solid var(--line) }
+    .guide-head p, .setup p, figcaption { color: var(--muted) }
+    .guide-head p, .setup p { margin-top: .8rem }
+    .guide-body { grid-template-columns: minmax(0, .8fr) minmax(0, 1.25fr); margin-top: 2.25rem; align-items: start }
+    .step { border-bottom: 1px solid var(--line) }
+    .step:first-child { border-top: 1px solid var(--line) }
+    .step button { display: flex; align-items: center; gap: .875rem; width: 100%; text-align: left; padding-block: 1.25rem }
+    .step button::before { content: "0" attr(data-step); font-size: .875rem; font-weight: 600; color: var(--accent) }
+    .step button::after { content: "+" / ""; margin-left: auto; font-size: 1.25rem }
+    .step button[aria-expanded=true]::after { content: "−" / "" }
+    .step button[aria-expanded=true] { cursor: default }
+    .step button:hover { color: var(--accent) }
+    .step p { padding: 0 0 1.25rem 2rem; color: var(--muted) }
+    .preview {
+      display: block; position: relative; width: 100%; background: var(--panel); cursor: zoom-in;
+      padding: .5rem .5rem 3.25rem; border-radius: .95rem; border: 1px solid var(--line); box-shadow: 0 20px 46px #162d3710;
     }
-    @media (max-width: 760px) {
-      :root { scroll-padding-top: 12px }
-      header { position: static }
-      header .wrap { height: auto; gap: 8px; flex-wrap: wrap; padding: 12px 0 }
-      nav { flex: 1; flex-wrap: wrap; gap: 8px; justify-content: space-between; font-size: .875rem }
-      nav a { padding: 8px 0 }
-      .brand { font-size: 1rem; gap: 8px; width: 100% }
-      .brand svg { width: 31px }
-      .github { min-height: 36px; padding: 0 10px; font-size: .875rem; gap: 6px }
-      .github .external { display: none }
-      .hero .wrap, .guide-body, .setup { grid-template-columns: minmax(0,1fr); gap: 30px }
-      .hero .wrap { text-align: center; padding: 44px 0 18px; gap: 8px }
-      .hero-text { padding: 0 }
-      .hero-art { width: min(100%,440px); margin: 0 auto }
-      .buttons { justify-content: center }
-      h1 { font-size: clamp(2rem, 4vw, 3.5rem); margin: 14px 0 16px }
-      .intro { margin: 0 auto 22px; max-width: 410px; font-size: .875rem }
-      .intro br { display: none }
-      .buttons { gap: 8px }
-      .buttons .btn { padding: 0 15px; min-height: 48px; font-size: .875rem; gap: 7px }
-      .flow, .guide, .setup { padding: 52px 0 }
-      .guide-body { margin-top: 16px; gap: 22px }
-      .step p { margin-left: 0 }
-      .preview { padding: 10px; border-radius: 13px }
-      .zoom { width: 35px; height: 35px; right: 3px; bottom: 3px }
-      pre { padding: 18px; font-size: .875rem }
-      footer .row { gap: 10px; flex-wrap: wrap; font-size: .875rem }
+    .preview img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: .6rem }
+    .zoom {
+      color: #fff; background: #153144; border: 1px solid #def4ef; border-radius: 50%; width: 2.5rem; height: 2.5rem;
+      display: grid; place-items: center; position: absolute; bottom: .85rem; right: .85rem;
     }
-    @container (max-width: 680px) {
-      .flow ol { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 32px 16px; margin-top: 32px }
-      .flow li + li::before { display: none }
-      .flow svg { width: 114px; height: 98px; margin-bottom: 12px }
-      .flow p { margin-top: 8px }
+    figcaption { margin-top: .85rem; text-align: center; font-size: .875rem }
+    dialog {
+      border: 1px solid var(--line); color: var(--ink); background: var(--panel); border-radius: 1rem;
+      padding: .75rem; width: fit-content; max-width: calc(100% - 2rem); max-height: calc(100dvh - 2rem);
     }
-    @media (prefers-reduced-motion: reduce) {
-      :root { scroll-behavior: auto }
-      * { transition: none !important }
+    dialog::backdrop { background: #061824c9 }
+    dialog .row { margin: 0 0 .65rem .5rem }
+    dialog button { font-size: 1.75rem; line-height: 1; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--wash) }
+    dialog img { width: auto; max-height: 78dvh; object-fit: contain; margin: auto }
+    body:has(dialog[open]) { overflow: hidden }
+    .setup { grid-template-columns: minmax(0, .82fr) minmax(0, 1.2fr); align-items: start }
+    .setup .btn { display: inline-flex; margin-top: 1.25rem }
+    .terminal { background: #102635; color: #f0faf9; border-radius: 1rem; border: 1px solid #365463; --focus: #89e8d4 }
+    .terminal .row { padding: .75rem 1.2rem; border-bottom: 1px solid #345366; color: #b9d1db; font-size: .9rem }
+    #copy { min-height: 2.5rem; padding: .3rem .65rem; background: #24485a; color: white; border-radius: .45rem; font: 600 .85rem system-ui,sans-serif }
+    #copy:hover { background: #306773 }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1.4rem; font: .93rem/1.95 ui-monospace, Consolas, "Malgun Gothic", monospace }
+    pre code { line-height: inherit; font-size: inherit }
+    pre b { font-weight: inherit; white-space: nowrap }
+    pre span { color: #83ecd0 }
+    .address { padding-bottom: 1.4rem; font-size: .95rem }
+    details { border-top: 1px solid var(--line); padding-block: .95rem }
+    summary { font-weight: 650 }
+    details p { font-size: .94rem }
+    footer { background: var(--wash); border-top: 1px solid var(--line); font-size: .875rem; color: var(--muted) }
+    footer .wrap { padding-block: 1.5rem; flex-wrap: wrap; gap: 1rem }
+    footer .row .row { flex-wrap: wrap; gap: 1.1rem }
+    footer a { padding-block: .5rem }
+    @media (max-width: 58rem) {
+      .flow ol { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+      .guide-body, .setup { grid-template-columns: minmax(0, 1fr); gap: 1.75rem }
+      .step button { padding-block: 1rem }
+      .guide-body { margin-top: 1.5rem }
+    }
+    @media (max-width: 50rem) {
+      header .wrap { flex-wrap: wrap; min-height: 4.4rem }
+      .brand { flex: 1; font-size: 1rem; gap: .55rem }
+      .brand svg { width: 2rem }
+      nav { width: 100%; display: grid; gap: .45rem; padding: .75rem 0 .25rem; border-top: 1px solid var(--line) }
+      nav a { padding: .55rem .35rem }
+      #menu-toggle { display: flex; padding: .6rem .8rem; min-height: 2.65rem }
+      #menu-toggle[aria-expanded=false] + nav { display: none }
+      .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 1rem }
+      h1 { font-size: clamp(2rem, 8.6vw, 3.15rem) }
+      .hero-art { width: min(26rem, 92%); margin-inline: auto }
+      .buttons { margin-top: 1.4rem }
+    }
+    @media (max-width: 33rem) {
+      .flow ol { grid-template-columns: minmax(0, 1fr); gap: .75rem }
+      .flow a { display: grid; grid-template-columns: 3.65rem minmax(0, 1fr); gap: .35rem .8rem }
+      .flow a::before { display: none }
+      .flow svg { width: 100%; grid-row: 1 / 3; align-self: center; margin: 0 }
+      .flow p { margin: 0; font-size: .9rem }
+      .buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .55rem }
+      .buttons .btn { font-size: .91rem; padding-inline: .45rem; gap: .4rem }
+      .terminal .row { padding-inline: .85rem; flex-wrap: wrap }
+      pre { font-size: .84rem; padding: 1rem }
+      .step p { padding-left: 0 }
+      .zoom { height: 2rem; width: 2rem; right: .55rem; bottom: .55rem }
+      .preview { padding: .3rem .3rem 2.6rem }
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      :root { scroll-behavior: smooth }
+      .btn, .flow a, .preview, #menu-toggle { transition: background-color .16s, color .16s, box-shadow .16s, border-color .16s, transform .08s }
+      .btn:active, .flow a:active, #menu-toggle:active, #copy:active { transform: scale(.98) }
+    }
+    @media (forced-colors: active) {
+      .btn, #copy, .terminal { border: 1px solid ButtonText }
+      .step [aria-expanded=true] { text-decoration: underline }
     }
   </style>
 </head>
@@ -186,34 +205,35 @@
   <header>
     <div class="wrap row">
       <a class="brand" href="#top">
-        <svg width="38" height="38" viewBox="0 0 38 38" aria-hidden="true">
-          <rect x="1" y="1" width="36" height="36" rx="11" fill="#265bef"/>
-          <path d="M10 12l7 7-7 7m10-1h8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-          <use href="#spark" x="20" y="6" width="12" height="12" color="#9ee8ff"/>
-        </svg>
+        <svg width="38" height="38" aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#006859"/><path d="m10 12 8 8-8 8" fill="none" stroke="#fffdf6" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 28h9" stroke="#8bf1ca" stroke-width="3.6" stroke-linecap="round"/></svg>
         LLM Prompt Optimizer
       </a>
-      <nav aria-label="페이지 메뉴">
+      <button id="menu-toggle" aria-expanded="false" aria-controls="page-nav">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M1 4h16M1 9h16M1 14h16"/>
+        </svg>메뉴
+      </button>
+      <nav id="page-nav" aria-label="페이지 메뉴">
         <a href="#flow">작동 원리</a>
-        <a href="#guide">사용 방법</a>
+        <a href="#guide">사용 예시</a>
         <a href="#start">설치 및 실행</a>
+        <a class="btn github" href="https://github.com/seo-gali/llm-prompt-optimizer" aria-label="GitHub 저장소 열기">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 1a11 11 0 0 0-3.5 21.44c.55.1.75-.24.75-.53V20c-3 .68-3.64-1.28-3.64-1.28-.5-1.26-1.22-1.59-1.22-1.59-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.21 3.2.93.1-.71.39-1.2.7-1.47-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.18 1.13-2.95-.12-.28-.49-1.4.11-2.91 0 0 .92-.3 3.02 1.12a10.4 10.4 0 0 1 5.5 0c2.1-1.42 3.02-1.12 3.02-1.12.6 1.51.23 2.63.11 2.91.71.77 1.13 1.75 1.13 2.95 0 4.23-2.58 5.15-5.02 5.43.4.34.75 1.01.75 2.04v2.83c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/>
+          </svg>
+          GitHub
+        </a>
       </nav>
-      <a class="btn github" href="https://github.com/seo-gali/llm-prompt-optimizer" aria-label="GitHub 저장소 열기">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-          <path d="M12 1a11 11 0 0 0-3.5 21.44c.55.1.75-.24.75-.53V20c-3 .68-3.64-1.28-3.64-1.28-.5-1.26-1.22-1.59-1.22-1.59-1-.69.08-.68.08-.68 1.1.08 1.68 1.14 1.68 1.14.98 1.69 2.57 1.21 3.2.93.1-.71.39-1.2.7-1.47-2.44-.28-5.01-1.22-5.01-5.44 0-1.2.43-2.18 1.13-2.95-.12-.28-.49-1.4.11-2.91 0 0 .92-.3 3.02 1.12a10.4 10.4 0 0 1 5.5 0c2.1-1.42 3.02-1.12 3.02-1.12.6 1.51.23 2.63.11 2.91.71.77 1.13 1.75 1.13 2.95 0 4.23-2.58 5.15-5.02 5.43.4.34.75 1.01.75 2.04v2.83c0 .29.2.64.76.53A11 11 0 0 0 12 1Z"/>
-        </svg>
-        GitHub
-      </a>
     </div>
   </header>
   <main id="top" tabindex="-1">
     <section class="hero" aria-labelledby="title">
       <div class="wrap">
         <div class="hero-text">
-          <h1 id="title">프롬프트를 다듬고<br><span>답변을 비교</span>하세요</h1>
-          <p class="intro">Ollama로 실행하고 필요할 때만 OpenAI에 수정을 요청하세요.<br> 같은 모델의 두 답변을 나란히 보고 직접 평가하세요.</p>
+          <h1 id="title">프롬프트를 바꾸면<br><span>답변이 달라질까요?</span></h1>
+          <p class="intro">같은 Ollama 모델로 수정 전후의 답변을 비교해 보세요. 직접 평가하고, 필요할 때만 OpenAI에 프롬프트 수정을 요청할 수 있습니다.</p>
           <div class="buttons">
-            <a class="btn" href="#start">빠른 시작</a>
+            <a class="btn" href="#start">설치하기</a>
             <a class="btn secondary" href="#guide">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                 <rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 9h18M9 9v11"/>
@@ -221,11 +241,11 @@
             </a>
           </div>
         </div>
-        <div class="hero-art"><img src="assets/optimizer.svg" alt="프롬프트 입력창과 정리된 답변을 든 로봇" width="640" height="480"></div>
+        <div class="hero-art"><img fetchpriority="high" src="assets/optimizer.svg" alt="프롬프트 입력창과 정리된 답변을 든 로봇" width="640" height="480"></div>
       </div>
     </section>
-    <section class="flow wrap" id="flow" aria-labelledby="flow-title">
-      <h2 id="flow-title">한눈에 보는 작동 원리</h2>
+    <section class="flow wrap" id="flow" tabindex="-1" aria-labelledby="flow-title">
+      <h2 id="flow-title">프롬프트를 다듬는 네 단계</h2>
       <ol>
         <li>
           <a href="#guide" data-index="0">
@@ -303,18 +323,18 @@
         </li>
       </ol>
     </section>
-    <section id="guide" class="guide" aria-labelledby="guide-title">
+    <section id="guide" tabindex="-1" class="guide" aria-labelledby="guide-title">
       <div class="wrap">
         <div class="guide-head">
           <h2 id="guide-title">회의 메모로 따라 해 보기</h2>
-          <p>일반적인 요약을 담당자와 기한이 보이는 할 일 목록으로 바꿔 봅니다.</p>
+          <p>단계별로 화면을 살펴보며 회의 요약을 담당자와 기한이 보이는 할 일 목록으로 바꿔 봅니다.</p>
         </div>
         <div class="guide-body">
           <div id="steps">
             <div class="step">
               <h3><button data-step="1" aria-expanded="true" aria-controls="input"
                 data-image="input" data-alt="Ollama 모델과 최초 프롬프트를 선택한 실행 화면">첫 프롬프트 실행</button></h3>
-              <p id="input">설치된 Student 모델을 고르세요. “회의 메모를 요약해 줘” 아래에 메모를 붙이고 <strong>Student 실행</strong>을 누릅니다. 첫 답변은 로컬에서 생성됩니다.</p>
+              <p id="input">설치된 Student 모델을 선택해 주세요. “회의 메모를 요약해 줘” 아래에 메모를 붙이고 <strong>Student 실행</strong>을 누릅니다. 첫 답변은 로컬에서 생성됩니다.</p>
             </div>
             <div class="step">
               <h3><button data-step="2" aria-expanded="false" aria-controls="feedback"
@@ -324,34 +344,32 @@
             <div class="step">
               <h3><button data-step="3" aria-expanded="false" aria-controls="editor"
                 data-image="editor" data-alt="OpenAI Teacher가 제안한 수정 프롬프트를 검토하고 편집하는 화면">수정안 검토와 재실행</button></h3>
-              <p id="editor" hidden>새 프롬프트에 담당자와 기한을 구분하라는 지시가 들어갔는지 확인하세요. 필요한 내용을 편집하고 <strong>같은 Student로 재실행</strong>을 누릅니다.</p>
+              <p id="editor" hidden>새 프롬프트에 담당자와 기한을 구분하라는 지시가 들어갔는지 확인해 주세요. 필요한 내용을 편집하고 <strong>같은 Student로 재실행</strong>을 누릅니다.</p>
             </div>
             <div class="step">
               <h3><button data-step="4" aria-expanded="false" aria-controls="comparison"
                 data-image="comparison" data-alt="수정 전 일반 요약과 수정 후 담당자별 할 일을 나란히 보여 주는 비교 화면">두 답변 비교와 저장</button></h3>
-              <p id="comparison" hidden>민지와 준호의 기한, 미정인 배포일을 확인하세요. <strong>결과 확정</strong>을 누르고 프롬프트를 복사하거나 TXT로 저장합니다.</p>
+              <p id="comparison" hidden>민지와 준호의 기한, 미정인 배포일을 확인해 주세요. <strong>결과 확정</strong>을 누르고 프롬프트를 복사하거나 TXT로 저장합니다.</p>
             </div>
           </div>
           <figure>
             <button class="preview" aria-haspopup="dialog" aria-label="앱 예시 화면 확대" aria-describedby="screen">
-              <img src="assets/prompt-input.png" id="screen" alt="Ollama 모델과 최초 프롬프트를 선택한 실행 화면">
+              <img src="assets/prompt-input.webp" id="screen" alt="Ollama 모델과 최초 프롬프트를 선택한 실행 화면">
               <span class="zoom"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6m-3-3v6"/>
               </svg></span>
             </button>
-            <figcaption>실제 앱 화면에 모의 응답을 사용한 예시입니다.</figcaption>
+            <figcaption>화면을 누르면 크게 볼 수 있습니다. 예시 답변은 모의 응답입니다.</figcaption>
           </figure>
         </div>
       </div>
     </section>
-    <section id="start" class="wrap setup" aria-labelledby="start-title">
+    <section id="start" tabindex="-1" class="wrap setup" aria-labelledby="start-title">
       <div>
         <h2 id="start-title">내 PC에서 시작하기</h2>
-        <p>Windows x64에서 Git, Node.js 24.12 이상, <code>tar</code>를 준비하세요. Ollama에 텍스트 생성 모델을 설치하고 실행하세요. 앱에서 <strong>모델 새로고침</strong>을 누르면 로컬 생성 모델을 자동으로 찾습니다.</p>
-        <div class="models">
-          <code>로컬 생성 모델 자동 탐색</code><code>실행 전 SHA-256 검증</code>
-        </div>
-        <a class="btn" href="https://github.com/seo-gali/llm-prompt-optimizer#readme">GitHub에서 프로젝트 보기
+        <p>Windows x64에서 Git, Node.js 24.12 이상, <code>tar</code>를 준비해 주세요. Ollama에 텍스트 생성 모델을 설치하고 실행해 주세요. 앱에서 <strong>모델 새로고침</strong>을 누르면 로컬 생성 모델을 자동으로 찾습니다.</p>
+        <p>첫 실행 시 모델 파일의 SHA-256을 검증합니다. 모델 크기에 따라 시간이 걸릴 수 있습니다.</p>
+        <a class="btn" href="https://github.com/seo-gali/llm-prompt-optimizer#readme">GitHub에서 설치 안내 보기
         </a>
       </div>
       <div>
@@ -365,29 +383,32 @@
               <span aria-live="polite">명령어 복사</span>
             </button>
           </div>
-          <pre><code id="commands"><span>git clone</span> https://github.com/seo-gali/llm-prompt-optimizer.git
+          <pre><code id="commands"><span>git clone</span> https://github.com/seo-gali/<wbr><b>llm-prompt-optimizer.git</b>
 <span>cd</span> llm-prompt-optimizer
 <span>node</span> scripts/pnpm.mjs install
 <span>node</span> scripts/pnpm.mjs run dev</code></pre>
         </div>
-        <p class="address"><a href="http://127.0.0.1:5173" target="_blank" rel="noopener">로컬 앱 열기 (새 탭)</a><br>종료하려면 터미널에서 <kbd>Ctrl+C</kbd>를 누르세요.</p>
+        <p class="address"><a href="http://127.0.0.1:5173" target="_blank" rel="noopener">로컬 앱 열기 (새 탭)</a><br>마지막 앱 창을 닫으면 5초 뒤 서버가 종료됩니다. 즉시 종료하려면 터미널에서 <kbd>Ctrl+C</kbd>를 눌러 주세요.</p>
         <details>
           <summary>OpenAI 키는 언제 필요한가요?</summary>
-          <p>로컬 모델은 키 없이 사용할 수 있습니다. Teacher로 수정하려면 프로젝트 루트의 <code>.env</code>에 <code>OPENAI_API_KEY</code>와 <code>OPENAI_MODEL</code>을 지정하고 서버를 다시 시작하세요.</p>
+          <p>로컬 모델은 키 없이 사용할 수 있습니다. Teacher로 수정하려면 프로젝트 루트의 <code>.env</code>에 <code>OPENAI_API_KEY</code>와 <code>OPENAI_MODEL</code>을 지정하고 서버를 다시 시작해 주세요.</p>
           <p><strong>Teacher에 수정 요청</strong>을 누르면 현재 프롬프트, 모델 ID, 직전 답변, 피드백이 OpenAI로 전송되며 API 비용이 발생할 수 있습니다.</p>
         </details>
         <details>
           <summary>모델을 선택할 수 없거나 해시가 다르다면?</summary>
-          <p>프로젝트 폴더에서 <code>node scripts/pnpm.mjs run env:check</code>로 연결과 설치 상태를 확인하세요. 해시 오류가 있으면 <code>node scripts/pnpm.mjs run resources:diff</code>로 차이를 조사하세요. <a href="https://github.com/seo-gali/llm-prompt-optimizer/blob/main/AGENTS.md#7-상황별-작업-자동화">점검 명령 자세히 보기</a></p>
+          <p>프로젝트 폴더에서 <code>node scripts/pnpm.mjs run env:check</code>로 연결과 설치 상태를 확인해 주세요. 해시 오류가 있으면 <code>node scripts/pnpm.mjs run resources:diff</code>로 차이를 조사해 주세요. <a href="https://github.com/seo-gali/llm-prompt-optimizer/blob/main/AGENTS.md#7-상황별-작업-자동화">점검 명령 자세히 보기</a></p>
         </details>
       </div>
     </section>
   </main>
   <footer>
     <div class="wrap row">
-      <a href="https://github.com/seo-gali/llm-prompt-optimizer">LLM Prompt Optimizer
-      </a>
-      <a href="#top">맨 위로</a>
+      <span>© <span id="year">2026</span> LLM Prompt Optimizer</span>
+      <div class="row">
+        <a href="https://github.com/seo-gali/llm-prompt-optimizer/blob/main/README.md">프로젝트 문서</a>
+        <a href="https://github.com/seo-gali/llm-prompt-optimizer/blob/main/AGENTS.md">개발 가이드</a>
+        <a href="#top">맨 위로 ↑</a>
+      </div>
     </div>
   </footer>
   <dialog aria-labelledby="screen-title">
@@ -398,6 +419,28 @@
     <img alt="">
   </dialog>
   <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+
+    const menu = document.getElementById('menu-toggle');
+    const nav = document.getElementById('page-nav');
+    function collapseMenu() {
+      menu.setAttribute('aria-expanded', 'false');
+    }
+    menu.addEventListener('click', () => {
+      menu.setAttribute('aria-expanded', String(menu.getAttribute('aria-expanded') !== 'true'));
+    });
+    nav.addEventListener('click', collapseMenu);
+    document.addEventListener('click', event => {
+      if (!menu.contains(event.target) && !nav.contains(event.target)) collapseMenu();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+        collapseMenu();
+        menu.focus();
+      }
+    });
+    matchMedia('(max-width: 50rem)').addEventListener('change', collapseMenu);
+
     const steps = document.querySelectorAll('.step button');
     const screenImage = document.querySelector('#screen');
     const dialog = document.querySelector('dialog');
@@ -410,11 +453,11 @@
         document.getElementById(button.getAttribute('aria-controls')).hidden = !selected;
       });
       const active = steps[index];
-      screenImage.src = 'assets/prompt-' + active.dataset.image + '.png';
+      screenImage.src = 'assets/prompt-' + active.dataset.image + '.webp';
       screenImage.alt = active.dataset.alt;
     }
 
-    selectStep(0);
+    steps[0].setAttribute('aria-disabled', 'true');
     steps.forEach((button, index) => button.addEventListener('click', () => {
       if (button.getAttribute('aria-expanded') !== 'true') selectStep(index);
     }));
@@ -435,6 +478,7 @@
       document.querySelector('#screen-title').textContent = document.querySelector('.step [aria-expanded="true"]').textContent;
       dialog.showModal();
     });
+    dialog.addEventListener('close', () => document.querySelector('.preview').focus());
     dialog.querySelector('button').addEventListener('click', () => dialog.close());
     dialog.addEventListener('click', event => {
       if (event.target === dialog) dialog.close();

@@ -38,7 +38,7 @@ try {
     await rename(received, archive);
   }
   await assertHash(archive, tool.sha256);
-  const extracted = spawnSync(process.platform === 'win32' ? 'tar.exe' : 'tar', ['-xzf', archive, '-C', stage], { stdio: 'inherit' });
+  const extracted = spawnSync(process.platform === 'win32' ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32/tar.exe') : 'tar', ['-xzf', archive, '-C', stage], { stdio: 'inherit' });
   assert(extracted.status === 0, extracted.error?.message ?? '검증한 pnpm 배포 파일을 풀 수 없습니다.');
   const result = spawnSync(process.execPath, [join(stage, 'package/bin/pnpm.cjs'), ...command], { cwd: projectRoot, stdio: 'inherit' });
   if (result.error) throw result.error;

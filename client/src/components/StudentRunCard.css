@@ -1,24 +1,19 @@
 .run-summary { color: var(--action); font-size: var(--small); margin-bottom: 12px; }
 .run-card {
-  --bg: #fff;
-  --ink: #182638;
-  --muted: #607081;
-  --line: #dae3ed;
-  --tint: #eef4ff;
-  --accent: #2164d3;
+  --bg: var(--surface);
+  --tint: var(--wash);
+  --accent: var(--action);
   --current: var(--accent);
   container-type: inline-size;
-  margin: 0 auto 1rem;
+  margin: 0 0 1rem;
   padding: 16px;
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 1.15rem;
-  box-shadow: 0 3px 5px #18263806, 0 9px 24px #18263808;
-  color: var(--ink);
+  border-radius: 12px;
   font-variant-numeric: tabular-nums;
 }
 .run-card[data-state="stopped"] { --current: var(--muted); }
-.run-card[data-state="failed"] { --current: #c33b2c; }
+.run-card[data-state="failed"] { --current: var(--error); }
 .run-heading, .run-meta, .stage-meter, .run-time { display: flex; align-items: center; gap: 12px; }
 .run-icon { display: grid; place-items: center; width: 2.15rem; height: 2.15rem; border-radius: .7rem; background: var(--tint); color: var(--accent); }
 .run-heading h3 { margin-right: auto; }
@@ -73,7 +68,7 @@
 .model-chip { padding: .24rem .65rem; border-radius: 1rem; color: var(--ink); background: var(--tint); overflow-wrap: anywhere; }
 .run-time { gap: .38rem; white-space: nowrap; }
 .run-time svg { color: var(--accent); }
-.run-meta button.secondary { margin-left: auto; padding: 8px 12px; background: var(--bg); border-color: var(--muted); color: var(--ink); }
+.run-meta button.secondary { margin-left: auto; padding: 8px 12px; background: var(--bg); border-color: var(--control); }
 .run-meta button:focus-visible { outline-color: var(--accent); }
 .run-meta button.secondary:hover { background: var(--tint); }
 @container (max-width: 355px) {
@@ -82,10 +77,6 @@
   .run-steps { padding: 0; }
   .run-steps li { column-gap: .55rem; }
   .run-meta button.secondary { width: 100%; }
-}
-@media (prefers-color-scheme: dark) {
-  .run-card { --bg: #131518; --ink: #f4f6fa; --muted: #acb5c4; --line: #383e47; --tint: #202e45; --accent: #69acff; }
-  .run-card[data-state="failed"] { --current: #ff978d; }
 }
 @media (prefers-reduced-motion: reduce) {
   .run-card[data-state="running"] .active .stage-node { animation: none; }

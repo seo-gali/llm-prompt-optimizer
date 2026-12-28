@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>페이지를 찾을 수 없습니다 · LLM Prompt Optimizer</title>
+  <meta name="description" content="요청한 페이지를 찾을 수 없습니다. LLM Prompt Optimizer의 사용 예시와 설치 안내로 돌아가세요.">
+  <meta name="robots" content="noindex">
+  <base href="/llm-prompt-optimizer/">
+  <script>
+    if (location.protocol === 'file:') document.querySelector('base').remove();
+  </script>
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: #152633; --paper: #f7f7f2; --accent: #006859; --line: #d0dcd7;
+      font: 16px/1.65 system-ui, "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --ink: #edf6f5; --paper: #0e1d27; --accent: #77dfc9; --line: #35505a }
+    }
+    body {
+      margin: auto; width: min(65rem, 88%); min-height: 100dvh; display: flex; flex-direction: column;
+      color: var(--ink); background: var(--paper); letter-spacing: -.025em;
+    }
+    header, footer { padding-block: 1.4rem }
+    header { border-bottom: 1px solid var(--line) }
+    a { color: var(--accent); text-underline-offset: .25em; font-weight: 650 }
+    a:hover { text-decoration-thickness: .15em }
+    a:focus-visible { outline: 3px solid var(--accent); outline-offset: 4px }
+    .brand { display: inline-flex; align-items: center; gap: .65rem; text-decoration: none; color: inherit; font-size: 1.05rem }
+    main { margin-block: auto; padding-block: 3rem }
+    .number { font-size: clamp(5rem, 16vw, 9.5rem); font-weight: 700; line-height: 1; color: var(--accent); letter-spacing: -.07em }
+    h1 { font-size: clamp(1.7rem, 5vw, 3rem); line-height: 1.25; letter-spacing: -.05em; margin-block: .65em .4em; text-wrap: balance }
+    p { margin: 0 }
+    .actions, footer { display: flex; flex-wrap: wrap; gap: 1rem 1.3rem; align-items: center }
+    .actions { margin-top: 2rem }
+    .home { background: var(--accent); color: var(--paper); border-radius: .7rem; padding: .7rem 1rem; text-decoration: none }
+    .home:hover { background: var(--ink) }
+    footer { border-top: 1px solid var(--line); justify-content: space-between; font-size: .875rem }
+  </style>
+</head>
+<body>
+  <header>
+    <a class="brand" href="./index.html">
+      <img src="assets/favicon.svg" alt="" width="38" height="38">
+      LLM Prompt Optimizer
+    </a>
+  </header>
+  <main>
+    <p class="number">404</p>
+    <h1>페이지를 찾을 수 없습니다</h1>
+    <p>입력한 주소를 확인해 주세요.</p>
+    <div class="actions">
+      <a class="home" href="./index.html">처음 화면으로</a>
+      <a href="./index.html#start">설치 안내 보기</a>
+    </div>
+  </main>
+  <footer>
+    <span>© <span id="year">2026</span> LLM Prompt Optimizer</span>
+    <a href="https://github.com/seo-gali/llm-prompt-optimizer">GitHub 저장소</a>
+  </footer>
+  <script>document.getElementById('year').textContent = new Date().getFullYear();</script>
+</body>
+</html>

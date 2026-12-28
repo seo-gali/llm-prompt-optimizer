@@ -11,6 +11,8 @@ const metadata = z.object({
 });
 const tag = metadata.extend({ name: z.string(), digest: z.string().optional() });
 const tagsResponse = z.object({ models: z.array(tag) });
+// 끝없는 생성과 개행 없는 스트림의 메모리 상한
+const maxOutput = 2 ** 20;
 const chatChunk = z.object({
   done: z.boolean(),
   message: z.object({ content: z.string(), thinking: z.string().optional() }),
@@ -26,6 +28,10 @@ async function readAnswer(response: Response, refresh: () => void, report?: Prog
   let output = '';
   let characters = 0;
   let lastUpdate = -Infinity;
+  function decode(bytes?: Uint8Array) {
+    try { return decoder.decode(bytes, { stream: !!bytes }); }
+    catch { throw invalid(); }
+  }
   function consume(line: string) {
     if (!line.trim()) return false;
     const part = chatChunk.safeParse(JSON.parse(line));
@@ -33,6 +39,7 @@ async function readAnswer(response: Response, refresh: () => void, report?: Prog
     const { content, thinking } = part.data.message;
     if (content || thinking) refresh();
     output += content;
+    if (output.length > maxOutput) throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama 답변이 너무 깁니다. 더 짧은 답변을 요청해 주세요.');
     if (report && content) {
       characters += Array.from(content).length;
       const now = performance.now();
@@ -44,7 +51,8 @@ async function readAnswer(response: Response, refresh: () => void, report?: Prog
     return part.data.done;
   }
   for await (const bytes of response.body) {
-    pending += decoder.decode(bytes, { stream: true });
+    pending += decode(bytes);
+    if (pending.length > 2 * maxOutput) throw invalid();
     let end;
     while ((end = pending.indexOf('\n')) !== -1) {
       const done = consume(pending.slice(0, end));
@@ -55,7 +63,7 @@ async function readAnswer(response: Response, refresh: () => void, report?: Prog
       }
     }
   }
-  if (!consume(pending + decoder.decode()) || !output.trim()) throw invalid();
+  if (!consume(pending + decode()) || !output.trim()) throw invalid();
   return output.trim();
 }
 
@@ -119,16 +127,19 @@ export function createOllamaClient(
   }
 
   async function models(cancel?: AbortSignal) {
-    const result = [];
-    for (const item of await installedModels(cancel)) {
-      cancel?.throwIfAborted();
-      const features: string[] = await capabilities(item, cancel).catch(() => []);
-      cancel?.throwIfAborted();
-      if (features.includes('completion')) {
-        result.push({ id: item.name, available: /^[a-f0-9]{64}$/.test(item.digest ?? '') });
+    const installed = await installedModels(cancel);
+    const usable = new Array<boolean>(installed.length);
+    const queue = installed.entries();
+    // 모델 수가 많을 때 기능 조회의 동시 요청 수 제한
+    await Promise.all(Array.from({ length: Math.min(installed.length, 8) }, async () => {
+      for (const [index, item] of queue) {
+        cancel?.throwIfAborted();
+        usable[index] = (await capabilities(item, cancel).catch((): string[] => [])).includes('completion');
       }
-    }
-    return result;
+    }));
+    cancel?.throwIfAborted();
+    return installed.filter((_, index) => usable[index])
+      .map(item => ({ id: item.name, available: /^[a-f0-9]{64}$/.test(item.digest ?? '') }));
   }
 
   async function run(input: StudentRequest, cancel?: AbortSignal, report?: ProgressHandler) {

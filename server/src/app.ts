@@ -1,8 +1,6 @@
 import express from 'express';
 import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
-import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import type { Config } from './config.ts';
 import { ApiError } from './errors.ts';
 import { studentRequest, revisionRequest } from './schemas/requests.ts';
@@ -43,7 +41,7 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
     }
     next();
   });
-  app.use(express.json({ limit: '128kb' }));
+  app.use(express.json({ limit: '256kb' }));
 
   const serial = (handler: RequestHandler): RequestHandler => {
     let busy = false;
@@ -83,9 +81,6 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
     const result = await revise(input.data, signal);
     if (!res.destroyed) res.json(result);
   }));
-
-  const clientDirectory = fileURLToPath(new URL('../../client/dist/', import.meta.url));
-  if (existsSync(clientDirectory)) app.use(express.static(clientDirectory));
 
   const onError: ErrorRequestHandler = (error, _req, res, _next) => {
     if (res.destroyed) return;
