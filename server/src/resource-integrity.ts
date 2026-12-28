@@ -360,6 +360,9 @@ export function createModelVerifier(root = projectRoot, directory = modelDirecto
     const state = await modelFileState(resource.files, directory, signal);
     const reuse = previous?.digest === reportedDigest && isDeepStrictEqual(state, previous.state);
     if (!reuse) {
+      // 가중치 전체 읽기 전 manifest와 API digest 대조
+      const expectedDigest = await verifyManifest(model, resource, directory, reportedDigest);
+      assert.equal(expectedDigest, reportedDigest, 'Ollama 모델 digest 불일치');
       await verifyModelFiles(resource.files, directory, signal, report);
       assert.deepEqual(await modelFileState(resource.files, directory, signal), state, '모델 검증 중 파일 변경');
     }

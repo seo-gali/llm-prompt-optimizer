@@ -50,6 +50,9 @@ export async function checkModelVerification(createApp, config, output) {
         if (expected === 'blocked') {
           assert.equal(final.error?.code, 'SERVICE_UNAVAILABLE', name);
           assert.equal(chats, before, name);
+          if (name === 'digestMismatch') {
+            assert(!events.some(event => event.stage === 'verifying'), 'digest 불일치 시 전체 검증 시작');
+          }
         } else {
           assert.deepEqual(final, { model, output: '완료' }, name);
           assert.equal(chats, before + 1, name);
