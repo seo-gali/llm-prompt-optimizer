@@ -4,6 +4,7 @@ export async function runBrowserE2E(page, origin) {
   const calls = { student: [], teacher: [] };
   let studentError = null;
   let teacherError = null;
+  let teacherDelay = 80;
   let modelError = null;
   let available = true;
   let heldRequest;
@@ -38,10 +39,12 @@ export async function runBrowserE2E(page, origin) {
       response = studentError ?? { model: body.model, output };
     } else if (path === '/api/prompts/revise') {
       calls.teacher.push(body);
-      await new Promise((resolve) => setTimeout(resolve, 80));
+      await new Promise((resolve) => setTimeout(resolve, teacherDelay));
       response = teacherError ?? { revisedPrompt: 'Teacher 수정 초안', teacherModel: 'mock-teacher' };
     } else throw new Error(`예상하지 않은 API: ${path}`);
-    await route.fulfill({ status: response.error ? response.status : 200, contentType: 'application/json', body: JSON.stringify(response) });
+    await route.fulfill({ status: response.error ? response.status : 200, contentType: 'application/json', body: JSON.stringify(response) })
+      // 화면에서 중지한 요청은 이미 끝난 상태
+      .catch(error => { if (!error.message.includes('already handled')) throw error; });
   };
   await page.route(`${origin}/api/**`, handler);
   try {
@@ -133,7 +136,13 @@ export async function runBrowserE2E(page, origin) {
       await expectFocus('#copy-prompt');
       assert(calls.teacher.length === 0, '만족 종료 Teacher 0회');
       await page.getByRole('heading', { name: '현재 결과를 확정했습니다.' }).waitFor();
+      // 확인 없이 지워지지 않음: Escape 로 취소 후 다시 확인
       await page.getByRole('button', { name: '새 작업', exact: true }).click();
+      await page.getByRole('dialog').waitFor();
+      await page.keyboard.press('Escape');
+      assert(await page.getByRole('article').count() === 1, '새 작업 취소 시 결과 유지');
+      await page.getByRole('button', { name: '새 작업', exact: true }).click();
+      await page.getByRole('button', { name: '지우고 새 작업' }).click();
       await expectFocus('#initial-prompt');
       assert(await page.locator('#initial-prompt').getAttribute('aria-invalid') === 'false', '새 작업의 오류 초기화');
       assert(await page.getByLabel('최초 프롬프트').inputValue() === '', '새 작업 초기화');
@@ -149,6 +158,16 @@ export async function runBrowserE2E(page, origin) {
     await page.getByRole('button', { name: '개선 요청', exact: true }).click();
     await expectFocus('#feedback');
     assert(calls.teacher.length === 0, '개선 영역 열기만으로 Teacher 미호출');
+    assert(await page.getByLabel('현재 편집 프롬프트').inputValue() === '코드를 작성하세요.', 'Teacher 없이 직접 수정 가능');
+    await page.getByLabel('문제점과 수정 방향').fill('중지할 요청');
+    teacherDelay = 3000;
+    await page.getByRole('button', { name: 'Teacher에 수정 요청' }).click();
+    await page.getByRole('button', { name: '수정 요청 중지' }).click();
+    await page.getByRole('status').filter({ hasText: '수정 요청을 중지했습니다' }).waitFor();
+    await expectFocus('#feedback');
+    teacherDelay = 80;
+    calls.teacher.length = 0;
+    await page.getByLabel('문제점과 수정 방향').fill('');
     assert(await page.getByRole('button', { name: 'Teacher에 수정 요청' }).isDisabled(), '빈 피드백 차단');
     await page.getByLabel('문제점과 수정 방향').fill('요청하지 않은 기능을 제거하세요.');
     await page.getByRole('button', { name: 'Teacher에 수정 요청' }).evaluate((button) => { button.click(); button.click(); });
@@ -226,7 +245,20 @@ export async function runBrowserE2E(page, origin) {
     assert(new URL(page.url()).hash === '#workspace', '로고 클릭');
     await save.check();
     await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === 'x'.repeat(1000));
+    // 다른 탭이 임시 저장본을 덮어써도 이 탭은 자기 글을 복원
+    await page.evaluate(() => localStorage.setItem('prompt-optimizer.draft', '다른 탭의 글'));
+    page.once('dialog', dialog => dialog.accept());
+    await page.reload();
+    await page.waitForFunction(() => document.querySelector('#student-model')?.disabled === false);
+    assert(await page.getByLabel('최초 프롬프트').inputValue() === 'x'.repeat(1000), '탭별 임시 저장 복원');
+    await page.getByLabel('최초 프롬프트').fill('');
+    await page.evaluate(() => navigator.clipboard.writeText('가'.repeat(8001)));
+    await page.getByLabel('최초 프롬프트').press('Control+V');
+    await page.getByRole('alert').filter({ hasText: '8,000자를 넘는 부분은 잘렸습니다.' }).waitFor();
     await page.getByRole('button', { name: '새 작업', exact: true }).click();
+    await page.getByRole('button', { name: '지우고 새 작업' }).click();
+    // 초기화는 확인창이 닫힌 뒤에 실행
+    await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === null);
     assert(await savedPrompt() === null && !await save.isChecked(), '새 작업에서 편집본 삭제');
     available = false;
     await page.getByRole('button', { name: '모델 새로고침' }).click();
@@ -246,6 +278,10 @@ export async function runBrowserE2E(page, origin) {
     await page.getByRole('button', { name: '모델 새로고침' }).click();
     await page.getByRole('alert').filter({ hasText: 'Ollama 모델 조회' }).waitFor();
     assert(await page.getByLabel('최초 프롬프트').inputValue() === '모델 없음', '연결 오류 시 입력 유지');
+    // 앱 서버가 끊긴 상태
+    await page.route(origin + '/api/models', route => route.abort('connectionrefused'), { times: 1 });
+    await page.getByRole('button', { name: '모델 새로고침' }).click();
+    await page.getByRole('alert').filter({ hasText: '앱 서버에 연결할 수 없습니다' }).waitFor();
     const missing = await page.goto(origin + '/없는-주소');
     assert(missing.status() === 404, '맞춤 404 상태');
     await page.getByRole('link', { name: '작업 화면으로' }).click();

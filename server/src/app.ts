@@ -46,7 +46,7 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
   const serial = (handler: RequestHandler): RequestHandler => {
     let busy = false;
     return async (req, res, next) => {
-      if (busy) return next(new ApiError(429, 'RATE_LIMITED', '이전 요청이 진행 중입니다. 완료 후 다시 시도해 주세요.'));
+      if (busy) return next(new ApiError(429, 'RATE_LIMITED', '이전 요청이 진행 중입니다. 다른 탭의 작업이 끝난 뒤 다시 시도해 주세요.'));
       busy = true;
       try { await handler(req, res, next); } finally { busy = false; }
     };

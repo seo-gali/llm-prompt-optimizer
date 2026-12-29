@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { resolve } from 'node:path';
-import { parseEnv } from 'node:util';
-import { dependencyFiles, hashFile, modelDirectory, recordedModels, verifyDependencies, verifyModelFiles } from '../server/src/resource-integrity.ts';
+import { isDeepStrictEqual, parseEnv } from 'node:util';
+import { dependencyFiles, hashFile, installedRecord, modelDirectory, modelFiles, recordedModels, verifyDependencies, verifyModelFiles } from '../server/src/resource-integrity.ts';
 import { checkBrowser } from './browser.mjs';
 
 const record = JSON.parse(await readFile('resource-hashes.json', 'utf8'));
@@ -41,7 +41,8 @@ async function inspectResources() {
     return Object.keys(actual).length + '개 조사';
   });
   for (const [model, info] of Object.entries(await recordedModels())) {
-    for (const [name, digest] of Object.entries(info.files)) {
+    const { files } = await installedRecord(model, info);
+    for (const [name, digest] of Object.entries(files)) {
       try {
         await verifyModelFiles({ [name]: digest }, modelDirectory());
       } catch (error) {
@@ -77,7 +78,14 @@ async function environment() {
   if (config.port === 5173) failure('API와 Vite 포트 중복');
   await check('Ollama ' + config.ollamaBaseUrl, async () => {
     const models = await createOllamaClient(config.ollamaBaseUrl, fetch, 5000).models();
-    for (const model of models) console.log(model.id, model.available ? '설치됨' : 'digest 확인 불가');
+    const recorded = await recordedModels();
+    for (const model of models) {
+      console.log(model.id, model.available ? '설치됨' : 'digest 확인 불가');
+      if (!recorded[model.id]) continue;
+      // 가중치를 읽지 않고 manifest 기준으로 실행 차단 여부 확인
+      const { apiDigest, ...actual } = await modelFiles(model.id);
+      if (!isDeepStrictEqual(actual, await installedRecord(model.id, recorded[model.id]))) failure(model.id + ' 해시 기록과 설치된 manifest 불일치');
+    }
     if (!models.some(model => model.available)) throw new Error('사용 가능한 Student 없음');
     return '연결 성공';
   });

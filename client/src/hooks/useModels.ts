@@ -5,6 +5,7 @@ export function useModels() {
   const [models, setModels] = useState<StudentModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [model, setModel] = useState<ModelId>('');
+  const [failed, setFailed] = useState(false);
   const inFlight = useRef(false);
 
   function selectFirst(list = models) {
@@ -18,10 +19,12 @@ export function useModels() {
     try {
       const { models: list } = await getModels();
       setModels(list);
+      setFailed(false);
       if (!locked && !list.some(item => item.id === model && item.available)) selectFirst(list);
       return list;
     } catch (cause) {
       setModels([]);
+      setFailed(true);
       if (!locked) setModel('');
       throw cause;
     } finally {
@@ -29,5 +32,5 @@ export function useModels() {
       setLoading(false);
     }
   }
-  return { models, model, setModel, loading, refresh, selectFirst, inFlight };
+  return { models, model, setModel, loading, failed, refresh, selectFirst, inFlight };
 }

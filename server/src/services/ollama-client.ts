@@ -93,7 +93,7 @@ export function createOllamaClient(
         if (body && response.status === 404) {
           throw new ApiError(404, 'MODEL_NOT_FOUND', 'Ollama에 선택한 Student 모델이 없습니다.');
         }
-        throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama가 요청을 처리하지 못했습니다.');
+        throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama가 요청을 처리하지 못했습니다. Ollama 상태를 확인한 뒤 다시 실행해 주세요.');
       }
       if (chat) return await readAnswer(response, () => timer.refresh(), report);
       return await response.json();
@@ -155,7 +155,10 @@ export function createOllamaClient(
     cancel?.throwIfAborted();
     let verifiedHash: string;
     try { verifiedHash = await verifyModel(input.model, installed.digest, cancel, report); }
-    catch { throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Student 모델 원본 파일의 해시 검증에 실패했습니다. 서버의 리소스 기록과 모델 저장소를 확인해 주세요.'); }
+    catch (error) {
+      if (!cancel?.aborted) console.error('모델 해시 검증 실패:', input.model, error instanceof Error ? error.message.split('\n')[0] : error);
+      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Student 모델 원본 파일의 해시 검증에 실패했습니다. 터미널에서 node scripts/pnpm.mjs run resources:diff 를 실행해 차이를 확인해 주세요.');
+    }
     cancel?.throwIfAborted();
     const latest = (await installedModels(cancel)).find(item => item.name === input.model);
     if (!verifiedHash || installed.digest !== verifiedHash || latest?.digest !== verifiedHash) {

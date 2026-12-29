@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { runStudent, type ModelId } from '../api';
+import { RequestError, runStudent, type ModelId } from '../api';
 import type { StudentRun } from '../components/StudentRunCard';
 
 // 진행 상태는 구독한 실행 카드만 다시 그림
@@ -44,12 +44,15 @@ export function useStudentRun() {
       const stopped = controller.signal.aborted;
       const ended = Date.now();
       const last = store.get();
-      setRun(last && { ...last, status: stopped ? 'stopped' : 'failed', ended });
+      // 서버가 받지 않은 실행은 진행 카드를 남기지 않음
+      const rejected = cause instanceof RequestError && (cause.status === 429 || (cause.status === 0 && last?.progress.stage === 'checking'));
+      setRun(!stopped && rejected ? null : last && { ...last, status: stopped ? 'stopped' : 'failed', ended });
       if (!stopped) throw cause;
       return null;
     } finally {
       request.current = null;
     }
   }
-  return { store, start, stop: () => request.current?.abort(), reset: () => setRun(null) };
+  return { store, start, stop: () => request.current?.abort(), reset: () => setRun(null),
+    clearFailed: () => { if (store.get()?.status === 'failed') setRun(null); } };
 }

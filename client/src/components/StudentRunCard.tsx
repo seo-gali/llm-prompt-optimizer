@@ -56,7 +56,7 @@ export default function StudentRunCard({ run, onStop }: { run: StudentRun; onSto
         return <li key={index} className={state} aria-current={active ? 'step' : undefined}>
           <span className="stage-node" aria-hidden="true">{index < current ? '✓' : ''}</span>
           <span>{label}</span>
-          <span className="stage-value" aria-live="off">{active ? metric || states[status] : index < current ? '완료' : '예정'}</span>
+          <span className="stage-value" aria-live="off">{active ? (running && metric) || states[status] : index < current ? '완료' : '예정'}</span>
           {active && 'percent' in progress && <progress aria-label={label} value={progress.percent} max={100} />}
         </li>;
       })}

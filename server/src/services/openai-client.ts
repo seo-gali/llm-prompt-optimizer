@@ -9,7 +9,7 @@ export function createPromptReviser(config: Config, fetcher: typeof fetch = fetc
     cancel?.throwIfAborted();
     const { openaiApiKey: apiKey, openaiModel: model } = config;
     if (!apiKey || !model) {
-      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'OpenAI Teacher 설정이 없습니다. 서버의 OPENAI_API_KEY와 OPENAI_MODEL을 설정해 주세요.');
+      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'OpenAI Teacher 설정이 없습니다. 프로젝트 루트의 .env에 OPENAI_API_KEY와 OPENAI_MODEL을 설정한 뒤 서버를 다시 시작해 주세요.');
     }
     const client = new OpenAI({
       apiKey,

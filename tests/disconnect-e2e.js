@@ -88,7 +88,8 @@ export async function checkDisconnect(browser, createApp, config, model) {
     assert(!calls.includes('/v1/responses'));
     await disconnect(page, '/v1/responses', 'Teacher에 수정 요청');
     await button(other, 'Teacher에 수정 요청');
-    await other.locator('#revised-prompt').waitFor();
+    // 수정 칸은 늘 있으므로 수정안이 채워질 때까지 대기
+    await other.waitForFunction(() => document.querySelector('#revised-prompt')?.value === '다시 요청한 결과');
     assert.equal(await other.locator('#revised-prompt').inputValue(), '다시 요청한 결과');
     assert.equal(calls.filter(path => path === '/v1/responses').length, 2);
     await other.close();

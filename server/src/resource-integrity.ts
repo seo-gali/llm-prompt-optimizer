@@ -248,6 +248,34 @@ export async function modelFiles(model: string, directory = modelDirectory(), re
   };
 }
 
+const manifestType = 'application/vnd.docker.distribution.manifest.v2+json';
+
+// Ollama가 기록된 registry manifest 사본을 레이어 하나로 덧붙인 설치 형식이면 그 파일 목록,
+// 아니면 기록 그대로 반환. 불일치 판정은 뒤따르는 검증이 담당
+export async function installedRecord(model: string, expected: ModelFiles, directory = modelDirectory()): Promise<ModelFiles> {
+  return embeddedRecord(model, expected, directory).catch(() => expected);
+}
+
+async function embeddedRecord(model: string, expected: ModelFiles, directory = modelDirectory()): Promise<ModelFiles> {
+  const { apiDigest, ...actual } = await modelFiles(model, directory);
+  if (isDeepStrictEqual(actual, expected)) return expected;
+  const mismatch = `모델 리소스 목록 불일치: ${model}`;
+  const manifest = Object.keys(actual.files).find(path => path.startsWith('manifests/'))!;
+  const recorded = expected.files[manifest];
+  assert(recorded && apiDigest === recorded && actual.source === expected.source, mismatch);
+  const copyPath = 'blobs/sha256-' + recorded;
+  assert.deepEqual({ ...actual.files, [manifest]: recorded }, { ...expected.files, [copyPath]: recorded }, mismatch);
+  const bytes = await readFile(await within(directory, manifest));
+  const copy = await readFile(await within(directory, copyPath));
+  assert(hashBytes(bytes) === actual.files[manifest] && hashBytes(copy) === recorded, mismatch);
+  const { layers, ...rest } = JSON.parse(bytes.toString('utf8')) as { layers: { digest: string; mediaType?: string }[] };
+  const added = layers.filter(layer => layer.mediaType === manifestType);
+  assert(added.length === 1 && added[0].digest === 'sha256:' + recorded, mismatch);
+  // 덧붙은 레이어를 뺀 모든 항목이 기록된 manifest와 같아야 함
+  assert.deepEqual({ ...rest, layers: layers.filter(layer => layer.mediaType !== manifestType) }, JSON.parse(copy.toString('utf8')), mismatch);
+  return { source: actual.source, files: actual.files };
+}
+
 export async function verifyModelFiles(files: Record<string, string>, directory: string, signal?: AbortSignal,
   report?: ProgressHandler, stage: 'registering' | 'verifying' = 'verifying') {
   let total = 0;
@@ -364,7 +392,8 @@ export function createModelVerifier(root = projectRoot, directory = modelDirecto
   return async function registerAndVerifyModel(model: string, reportedDigest?: string, signal?: AbortSignal, report?: ProgressHandler) {
     assert(isModelId(model) && reportedDigest && /^[a-f0-9]{64}$/.test(reportedDigest), '모델 ID 또는 digest 오류');
     const previous = remove(model);
-    const resource = await loadOrRegisterModel(root, directory, model, reportedDigest, pins.get(model), signal, report);
+    const recorded = await loadOrRegisterModel(root, directory, model, reportedDigest, pins.get(model), signal, report);
+    const resource = await installedRecord(model, recorded, directory);
     const state = await modelFileState(resource.files, directory, signal);
     const reuse = previous?.digest === reportedDigest && isDeepStrictEqual(state, previous.state);
     if (!reuse) {
@@ -377,7 +406,7 @@ export function createModelVerifier(root = projectRoot, directory = modelDirecto
     const digest = await verifyManifest(model, resource, directory, reportedDigest);
     signal?.throwIfAborted();
     if (digest === reportedDigest) {
-      if (!pins.has(model)) pins.set(model, recordDigest(resource));
+      if (!pins.has(model)) pins.set(model, recordDigest(recorded));
       if (verified.size >= maxEntries) remove(verified.keys().next().value!);
       const timer = setTimeout(() => verified.delete(model), idleMs).unref();
       verified.set(model, { digest, state, timer });
@@ -391,8 +420,9 @@ export async function verifyOllamaModel(model: string, root = projectRoot, direc
   signal?: AbortSignal, report?: ProgressHandler) {
   const expected = (await recordedModels(root))[model];
   assert(expected, `모델 해시 기록 없음: ${model}`);
-  await verifyModelFiles(expected.files, directory, signal, report);
-  return verifyManifest(model, expected, directory, reportedDigest);
+  const resource = await installedRecord(model, expected, directory);
+  await verifyModelFiles(resource.files, directory, signal, report);
+  return verifyManifest(model, resource, directory, reportedDigest);
 }
 
 async function verifyManifest(model: string, expected: ModelFiles, directory: string, reportedDigest?: string) {

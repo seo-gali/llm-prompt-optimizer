@@ -116,5 +116,33 @@ export async function checkModelVerification(createApp, config, output) {
     await delay(150);
     await run('idleExpired', 'full');
   }, 75);
+  // 기록은 registry manifest, 설치본은 그 사본 레이어를 덧붙인 형식
+  const copyType = 'application/vnd.docker.distribution.manifest.v2+json';
+  const registry = JSON.parse(bytes);
+  const copy = join(root, 'blobs', 'sha256-' + hash(bytes));
+  const installed = join(dirname(manifest), 'embedded');
+  const embedded = { ...registry, layers: [...registry.layers, { mediaType: copyType, digest: 'sha256:' + hash(bytes) }] };
+  await writeFile(ledger, JSON.stringify({ ...JSON.parse(original), models: { 'fixture:embedded': {
+    source: 'https://registry.ollama.ai/v2/library/fixture/manifests/embedded',
+    files: { 'manifests/registry.ollama.ai/library/fixture/embedded': hash(bytes),
+      ['blobs/sha256-' + hash('{}')]: hash('{}'), ['blobs/sha256-' + hash(weights)]: hash(weights) },
+  } } }));
+  await writeFile(copy, bytes);
+  await writeFile(installed, JSON.stringify(embedded));
+  model = 'fixture:embedded';
+  digest = hash(bytes);
+  await session(async run => {
+    await run('embeddedCopy', 'full');
+    await run('embeddedRepeat', 'reuse');
+    await writeFile(installed, JSON.stringify({ ...embedded, extra: true }));
+    await run('embeddedExtraField', 'blocked');
+    await writeFile(installed, JSON.stringify({ ...embedded, layers: [...embedded.layers, embedded.layers.at(-1)] }));
+    await run('embeddedExtraLayer', 'blocked');
+    await writeFile(installed, JSON.stringify(embedded));
+    await writeFile(copy, bytes.replace('config', 'confiG'));
+    await run('embeddedCopyTamper', 'blocked');
+    await writeFile(copy, bytes);
+    await run('embeddedRestored', 'full');
+  });
   return { result: 'PASS', ollama: 'mock', chats, checks };
 }
