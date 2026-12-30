@@ -85,7 +85,7 @@ try {
   assert.match(await home.text(), /<div id="root"><\/div>/);
   const models = await get('/api/models');
   assert.equal(models.status, 200);
-  assert.deepEqual(await models.json(), { models: [fixture, 'local:latest'].map(id => ({ id, available: true })) });
+  assert.deepEqual(await models.json(), { models: [fixture, 'local:latest'].map(id => ({ id, available: true })), teacherReady: false });
   const blocked = await fetch(origin + '/api/student/run', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: 'vectors:1b', prompt: '벡터 모델 실행 차단' }),

@@ -9,7 +9,7 @@ export function createPromptReviser(config: Config, fetcher: typeof fetch = fetc
     cancel?.throwIfAborted();
     const { openaiApiKey: apiKey, openaiModel: model } = config;
     if (!apiKey || !model) {
-      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'OpenAI Teacher 설정이 없습니다. 프로젝트 루트의 .env에 OPENAI_API_KEY와 OPENAI_MODEL을 설정한 뒤 서버를 다시 시작해 주세요.');
+      throw new ApiError(503, 'SERVICE_UNAVAILABLE', '상위 모델(OpenAI) 설정이 없습니다. 프로젝트 루트의 .env에 OPENAI_API_KEY와 OPENAI_MODEL을 설정한 뒤 서버를 다시 시작해 주세요.');
     }
     const client = new OpenAI({
       apiKey,
@@ -30,7 +30,7 @@ export function createPromptReviser(config: Config, fetcher: typeof fetch = fetc
       }, { signal });
       const revisedPrompt = response.output_text?.trim();
       if (response.status !== 'completed' || !revisedPrompt || revisedPrompt.length > 8000) {
-        throw new ApiError(502, 'UPSTREAM_ERROR', 'OpenAI Teacher 수정안이 비어 있거나, 미완료이거나, 8000자를 초과했습니다.');
+        throw new ApiError(502, 'UPSTREAM_ERROR', '상위 모델(OpenAI)의 수정안이 비어 있거나, 미완료이거나, 8000자를 초과했습니다.');
       }
       return { revisedPrompt, teacherModel: model };
     } catch (error) {
@@ -38,15 +38,15 @@ export function createPromptReviser(config: Config, fetcher: typeof fetch = fetc
       if (error instanceof ApiError) throw error;
       const status = error instanceof OpenAI.APIError ? error.status : undefined;
       if (status === 408 || error instanceof OpenAI.APIConnectionTimeoutError || error instanceof OpenAI.APIUserAbortError) {
-        throw new ApiError(504, 'UPSTREAM_TIMEOUT', 'OpenAI Teacher 호출 시간이 초과되었습니다.');
+        throw new ApiError(504, 'UPSTREAM_TIMEOUT', '상위 모델(OpenAI)의 응답 대기 시간이 초과되었습니다.');
       }
       if (status === 429) {
-        throw new ApiError(429, 'RATE_LIMITED', 'OpenAI Teacher 사용 한도에 도달했습니다. 한도와 결제 상태를 확인해 주세요.');
+        throw new ApiError(429, 'RATE_LIMITED', '상위 모델(OpenAI) 사용 한도에 도달했습니다. 한도와 결제 상태를 확인해 주세요.');
       }
       if (error instanceof SyntaxError) {
-        throw new ApiError(502, 'UPSTREAM_ERROR', 'OpenAI Teacher 응답 형식이 올바르지 않습니다.');
+        throw new ApiError(502, 'UPSTREAM_ERROR', '상위 모델(OpenAI)의 응답 형식이 올바르지 않습니다.');
       }
-      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'OpenAI Teacher를 이용할 수 없습니다. 서버 설정과 연결 상태를 확인해 주세요.');
+      throw new ApiError(503, 'SERVICE_UNAVAILABLE', '상위 모델(OpenAI)을 이용할 수 없습니다. 서버 설정과 연결 상태를 확인해 주세요.');
     }
   };
 }

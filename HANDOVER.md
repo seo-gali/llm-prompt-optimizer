@@ -19,8 +19,8 @@ ChatGPT 대화로 프롬프트를 개선할 때는 [CHATGPT-HANDOFF.md](CHATGPT-
 | 위치 | 역할 |
 |---|---|
 | `client/src/App.tsx` | 프롬프트, 결과, 평가 상태와 실행 흐름. 프롬프트 상태는 하나 |
-| `client/src/components/PromptPanel.tsx` | 프롬프트 입력, 모델 선택, 실행과 재실행. `new`, `locked`, `edit` 세 상태 |
-| `client/src/components/TeacherRequest.tsx` | Teacher에 보낼 수정 내용과 전송·비용 안내, 중지 |
+| `client/src/components/PromptPanel.tsx` | 프롬프트 입력, 모델 선택, 실행과 재실행. `new`, `locked`, `edit` 세 상태. `edit`에서는 상위 모델 요청이 맨 위 |
+| `client/src/components/TeacherRequest.tsx` | 결과에서 아쉬운 점(선택), 전송·비용 안내, 중지. OpenAI 키가 없으면 ChatGPT용 요청문 복사 |
 | `client/src/components/ResultComparison.tsx`, `StudentRunCard.tsx` | 직전·재실행 결과 비교, 진행 4단계 |
 | `client/src/components/ExportPanel.tsx`, `ConfirmNewTask.tsx`, `WorkspaceHeader.tsx` | 복사·TXT·임시 저장, 새 작업 확인창, 작업 단계 표시 |
 | `client/src/hooks/` | 임시 저장, 모델 목록, Student 실행 |
@@ -37,6 +37,12 @@ ChatGPT 대화로 프롬프트를 개선할 때는 [CHATGPT-HANDOFF.md](CHATGPT-
 - 주황은 프롬프트와 동작, 초록은 결과와 완료에 쓴다. 밝은 주황 위에는 짙은 갈색 글자를 쓴다. 흰 글자는 대비가 모자란다.
 - 버튼 높이는 44px로 같다. 라벨이 두 줄로 꺾이면 E2E가 실패한다.
 - 입력 오류는 글자 수 자리에 표시한다. 포커스가 빠질 때 문구가 끼어들면 버튼이 밀려 클릭이 사라진다.
+- 화면에서는 Student를 "하위 모델", Teacher를 "상위 모델"로 부른다. 코드 이름과 `AGENTS.md`, `docs/plan.md`는 Student와 Teacher를 그대로 쓴다.
+- 수정 화면의 채워진 버튼은 프롬프트가 직전 실행과 같으면 상위 모델 요청, 달라졌으면 하위 모델 재실행이다.
+- 입력란은 해결책이 아니라 아쉬운 점을 받는다. 비어 있어도 요청할 수 있고, 원인과 해결은 상위 모델이 찾는다.
+- 소개 페이지의 예시 그림은 `qwen2.5-coder:7b`의 실제 결과다. 바꿀 때도 결과를 지어내지 않는다. 고친 프롬프트는 Claude가 작성했다. 다시 찍는 스크립트는 Git에 없는 `.release-verification/example/shots.mjs`다.
+- 키가 있는지는 `GET /api/models`의 `teacherReady`로만 알린다. 키 값은 화면에 보내지 않는다.
+- ChatGPT용 요청문은 API 요청과 같은 지침(`prompt-reviser.ts`)을 쓴다. 한쪽만 고치지 않는다.
 - 용어는 "결과"와 "수정"으로 맞춘다. "답변"이나 "개선 요청"을 새로 쓰지 않는다. `docs/plan.md`에는 예전 표현이 남아 있다.
 - OpenAI 키가 없어도 프롬프트를 직접 고쳐 재실행할 수 있다. `docs/plan.md`에 없는 흐름이며 사용자 QA 뒤에 더했다.
 
@@ -49,7 +55,7 @@ node scripts/pnpm.mjs run verify:all
 node scripts/pnpm.mjs run verify:all --student qwen2.5-coder:7b   # 실제 추론 포함
 ```
 
-마지막 전체 통과는 2026-12-30의 `.release-verification/run-Y3rrbG/report.json`이다. 서버 테스트 19건, 빌드, HTTP, 느린 응답, 부하, 모델 검증, 브라우저, 연결 해제, 소개 페이지, `qwen2.5-coder:7b` 실추론이 들어 있다. 이후 코드가 바뀌었으면 다시 돌린다.
+마지막 전체 통과는 2026-12-30의 `.release-verification/run-IdCTox/report.json`이다. 서버 테스트 19건, 빌드, HTTP, 느린 응답, 부하, 모델 검증, 브라우저, 연결 해제, 소개 페이지, `qwen2.5-coder:7b` 실추론이 들어 있다. 이후 코드가 바뀌었으면 다시 돌린다.
 
 - `artifacts/`가 추적되지 않은 채 있으면 `git:check`가 스크린샷을 수동 검토하라며 멈춘다.
 - 설치하지 않은 `qwen3.5:4b`와 `granite4.2:3b`가 공통 해시 기록에 있어 `resources:verify`는 실패한다. 문서화된 동작이다.
@@ -59,6 +65,7 @@ node scripts/pnpm.mjs run verify:all --student qwen2.5-coder:7b   # 실제 추�
 
 | 커밋 | 내용 |
 |---|---|
+| (`201e1f4` 다음) | 하위 모델·상위 모델로 이름 변경, 상위 모델 요청을 수정 화면 맨 위로 이동, 키가 없을 때 ChatGPT용 요청문 복사, 아쉬운 점만 적고 요청, 안내 예시를 실제 결과로 교체 |
 | `f6f91cc` | 입력란 통합, 평가 버튼을 결과 아래로 이동, 주황·초록 색상, Pretendard |
 | `9e2180d` | 처음 사용자 QA에서 찾은 문제 수정, 사본 레이어가 붙은 로컬 manifest 허용 (`AGENTS.md` 5절) |
 | `b9d2390`, `97acde1` | 모델 digest 사전 확인, 해시 기록 파싱 재사용 |
@@ -83,7 +90,7 @@ node scripts/pnpm.mjs run verify:all --student qwen2.5-coder:7b   # 실제 추�
 
 ## 7. 남은 일
 
-- OpenAI Teacher 실호출은 한 번도 확인하지 않았다. `.env`의 키와 비용 승인이 필요하다.
+- 상위 모델(OpenAI) 실호출은 한 번도 확인하지 않았다. `.env`의 키와 비용 승인이 필요하다.
 - 스크린리더 청취, Chrome 외 브라우저, 실제 휴대전화는 확인하지 않았다.
 - 휴대전화 폭에서 결과가 길면 평가 버튼이 첫 화면 아래에 있다. 하단 고정 여부는 사용자 결정이 필요하다.
 - 어두운 테마의 소개 페이지에 밝은 테마 예시 화면이 나온다.

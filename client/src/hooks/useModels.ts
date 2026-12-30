@@ -6,6 +6,7 @@ export function useModels() {
   const [loading, setLoading] = useState(true);
   const [model, setModel] = useState<ModelId>('');
   const [failed, setFailed] = useState(false);
+  const [teacherReady, setTeacherReady] = useState(false);
   const inFlight = useRef(false);
 
   function selectFirst(list = models) {
@@ -17,7 +18,8 @@ export function useModels() {
     inFlight.current = true;
     setLoading(true);
     try {
-      const { models: list } = await getModels();
+      const { models: list, teacherReady: ready } = await getModels();
+      setTeacherReady(ready);
       setModels(list);
       setFailed(false);
       if (!list.some(item => item.id === model && item.available)) selectFirst(list);
@@ -32,5 +34,5 @@ export function useModels() {
       setLoading(false);
     }
   }
-  return { models, model, setModel, loading, failed, refresh, selectFirst, inFlight };
+  return { models, teacherReady, model, setModel, loading, failed, refresh, selectFirst, inFlight };
 }

@@ -115,7 +115,7 @@ export async function checkLoad(createApp, config, output) {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model: names[0], prompt: 'a' + '\u0001'.repeat(7999), studentOutput: 'a' + '\u0001'.repeat(15999), feedback: 'a' + '\u0001'.repeat(3999) }),
     });
-    assert.match((await escaped.json()).error.message, /먼저 로컬 Student/, '길이 제한 안의 입력은 본문 크기로 거절하지 않음');
+    assert.match((await escaped.json()).error.message, /먼저 하위 모델/, '길이 제한 안의 입력은 본문 크기로 거절하지 않음');
 
     for (const path of ['/nope', '/%2e%2e/%2e%2e/.env', '/..%5c..%5cpackage.json']) {
       const response = await fetch(origin + path);

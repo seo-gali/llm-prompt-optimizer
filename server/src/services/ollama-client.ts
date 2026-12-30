@@ -91,7 +91,7 @@ export function createOllamaClient(
       if (!response.ok) {
         await response.body?.cancel().catch(() => {});
         if (body && response.status === 404) {
-          throw new ApiError(404, 'MODEL_NOT_FOUND', 'Ollama에 선택한 Student 모델이 없습니다.');
+          throw new ApiError(404, 'MODEL_NOT_FOUND', 'Ollama에 선택한 하위 모델이 없습니다.');
         }
         throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama가 요청을 처리하지 못했습니다. Ollama 상태를 확인한 뒤 다시 실행해 주세요.');
       }
@@ -146,7 +146,7 @@ export function createOllamaClient(
     report?.({ stage: 'checking' });
     const installed = (await installedModels(cancel)).find((model) => model.name === input.model);
     if (!installed) {
-      throw new ApiError(404, 'MODEL_NOT_FOUND', 'Ollama에 선택한 Student 모델이 없습니다.');
+      throw new ApiError(404, 'MODEL_NOT_FOUND', 'Ollama에 선택한 하위 모델이 없습니다.');
     }
     const features = await capabilities(installed, cancel);
     if (!features.includes('completion')) {
@@ -157,12 +157,12 @@ export function createOllamaClient(
     try { verifiedHash = await verifyModel(input.model, installed.digest, cancel, report); }
     catch (error) {
       if (!cancel?.aborted) console.error('모델 해시 검증 실패:', input.model, error instanceof Error ? error.message.split('\n')[0] : error);
-      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Student 모델 원본 파일의 해시 검증에 실패했습니다. 터미널에서 node scripts/pnpm.mjs run resources:diff 를 실행해 차이를 확인해 주세요.');
+      throw new ApiError(503, 'SERVICE_UNAVAILABLE', '하위 모델 원본 파일의 해시 검증에 실패했습니다. 터미널에서 node scripts/pnpm.mjs run resources:diff 를 실행해 차이를 확인해 주세요.');
     }
     cancel?.throwIfAborted();
     const latest = (await installedModels(cancel)).find(item => item.name === input.model);
     if (!verifiedHash || installed.digest !== verifiedHash || latest?.digest !== verifiedHash) {
-      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Ollama API의 Student 모델 해시가 검증한 원본과 다릅니다. 추론 요청을 중단했습니다.');
+      throw new ApiError(503, 'SERVICE_UNAVAILABLE', 'Ollama API의 하위 모델 해시가 검증한 원본과 다릅니다. 추론 요청을 중단했습니다.');
     }
     report?.({ stage: 'waiting' });
     const output = await request('/api/chat', {

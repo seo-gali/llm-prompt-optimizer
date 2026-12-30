@@ -79,7 +79,7 @@ test('잘못된 입력, 초과 길이, JSON·본문 제한과 외부 출처 차�
       { ...student, prompt: 'x'.repeat(8001) }, { ...student, url: 'https://untrusted.example' },
     ];
     for (const body of invalid) assert.equal((await post(base, '/student/run', body)).status, 400);
-    for (const body of [{ ...revision, feedback: '' }, { ...revision, feedback: 'x'.repeat(4001) }, { ...revision, studentOutput: 'x'.repeat(16001) }]) {
+    for (const body of [{ ...revision, feedback: undefined }, { ...revision, feedback: 'x'.repeat(4001) }, { ...revision, studentOutput: 'x'.repeat(16001) }]) {
       assert.equal((await post(base, '/prompts/revise', body)).status, 400);
     }
     for (const body of ['{', JSON.stringify({ prompt: 'x'.repeat(140000) })]) {

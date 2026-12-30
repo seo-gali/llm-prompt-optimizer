@@ -1,6 +1,6 @@
 import Icon from './Icon';
 
-const steps = ['Student 실행', '결과 평가', '프롬프트 수정', '결과 확정'];
+const steps = ['하위 모델 실행', '결과 평가', '프롬프트 수정', '결과 확정'];
 
 type Props = { disabled: boolean; onNew: () => void; step: number; skippedEdit: boolean };
 

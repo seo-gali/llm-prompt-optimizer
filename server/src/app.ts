@@ -54,11 +54,11 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
 
   app.get('/api/models', async (_req, res) => {
     const models = await ollama.models(connectionSignal(res));
-    if (!res.destroyed) res.json({ models });
+    if (!res.destroyed) res.json({ models, teacherReady: !!(config.openaiApiKey && config.openaiModel) });
   });
   app.post('/api/student/run', serial(async (req, res) => {
     const input = studentRequest.safeParse(req.body);
-    if (!input.success) throw new ApiError(400, 'INVALID_INPUT', 'Student 모델과 프롬프트(1~8000자)를 확인해 주세요.');
+    if (!input.success) throw new ApiError(400, 'INVALID_INPUT', '하위 모델과 프롬프트(1~8000자)를 확인해 주세요.');
     const signal = connectionSignal(res);
     if (req.get('Accept') !== 'application/x-ndjson') {
       const result = await ollama.run(input.data, signal);
@@ -73,10 +73,10 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
   }));
   app.post('/api/prompts/revise', serial(async (req, res) => {
     const input = revisionRequest.safeParse(req.body);
-    if (!input.success) throw new ApiError(400, 'INVALID_INPUT', '프롬프트(1~8000자), Student 결과(1~16000자), 피드백(1~4000자)을 확인해 주세요.');
+    if (!input.success) throw new ApiError(400, 'INVALID_INPUT', '프롬프트(1~8000자), 직전 결과(1~16000자), 아쉬운 점(4000자 이하)을 확인해 주세요.');
     const signal = connectionSignal(res);
     if (!Object.hasOwn(await recordedModels(), input.data.model)) {
-      throw new ApiError(400, 'INVALID_INPUT', '먼저 로컬 Student를 실행해 주세요.');
+      throw new ApiError(400, 'INVALID_INPUT', '먼저 하위 모델을 실행해 주세요.');
     }
     const result = await revise(input.data, signal);
     if (!res.destroyed) res.json(result);

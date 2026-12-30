@@ -14,7 +14,7 @@ test('속성: 문자열 필드는 trim 후 경계 안의 값만 받고 다른 �
       const characters = atom.repeat(Math.floor(length / atom.length)) + 'x'.repeat(length % atom.length);
       for (const pad of ['', ' \t\n', '\u00a0']) {
         const revised = revisionRequest.safeParse({ ...base, [field]: pad + characters + pad });
-        const accepted = length >= 1 && length <= limit;
+        const accepted = (length >= 1 || field === 'feedback') && length <= limit;
         assert.equal(revised.success, accepted, `${field} ${length}`);
         if (revised.success) assert.deepEqual(revised.data, { ...base, [field]: characters });
         if (field === 'prompt') assert.equal(studentRequest.safeParse({ model, prompt: pad + characters + pad }).success, accepted);

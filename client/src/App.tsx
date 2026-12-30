@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RequestError, revisePrompt, type StudentResult } from './api';
+import { RequestError, revisePrompt, revisionText, type StudentResult } from './api';
 import ConfirmNewTask from './components/ConfirmNewTask';
 import ExportPanel from './components/ExportPanel';
 import PromptPanel from './components/PromptPanel';
@@ -10,7 +10,7 @@ import { readDraft, useDraft } from './hooks/useDraft';
 import { useModels } from './hooks/useModels';
 import { useStudentRun } from './hooks/useStudentRun';
 
-const revising = 'Teacher 수정 요청';
+const revising = '상위 모델 수정 요청';
 const recoveryLabels: Record<string, string> = { 'refresh-models': '모델 선택으로 이동', download: '다운로드로 이동' };
 
 function message(cause: unknown) {
@@ -97,7 +97,7 @@ export default function App() {
     const source = prompt.trim();
     const model = current?.model ?? catalog.model;
     if (!source || source.length > 8000) return;
-    void perform('Student 실행', 'prompt', async () => {
+    void perform('하위 모델 실행', 'prompt', async () => {
       focus('stop-student');
       const result = await student.start(model, source);
       if (!result) {
@@ -116,7 +116,7 @@ export default function App() {
   }
 
   function revise() {
-    if (!current || !feedback.trim() || !prompt.trim() || current.output.length > 16000) return;
+    if (!current || !prompt.trim() || current.output.length > 16000) return;
     void perform(revising, 'feedback', async () => {
       const controller = new AbortController();
       teacherRequest.current = controller;
@@ -131,9 +131,18 @@ export default function App() {
         return;
       }
       setPrompt(result.revisedPrompt);
-      setNotice(`${result.teacherModel}의 수정안입니다. 확인한 뒤 재실행해 주세요.`);
+      setNotice(`상위 모델(${result.teacherModel})이 프롬프트를 고쳤습니다. 확인한 뒤 재실행해 주세요.`);
       focus('prompt');
     });
+  }
+
+  async function copyRequest() {
+    if (!current) return;
+    try {
+      await navigator.clipboard.writeText(revisionText({ model: current.model, prompt, studentOutput: current.output, feedback }));
+      setError('');
+      setNotice('요청문을 복사했습니다. ChatGPT에 붙여넣어 주세요.');
+    } catch { showError('클립보드 접근이 거부되었습니다. 브라우저에서 클립보드 권한을 허용한 뒤 다시 시도해 주세요.', 'feedback'); }
   }
 
   function decide(next: 'improve' | 'satisfied') {
@@ -141,7 +150,7 @@ export default function App() {
     setNotice(next !== 'satisfied' ? '' : prompt.trim() !== current?.prompt
       ? '결과를 확정했습니다. 실행하지 않은 수정 내용은 복사와 TXT에서 제외됩니다.'
       : '결과를 확정했습니다.');
-    focus(next === 'satisfied' ? 'copy-prompt' : 'prompt');
+    focus(next === 'satisfied' ? 'copy-prompt' : 'feedback');
   }
 
   function requestNewTask() {
@@ -166,6 +175,9 @@ export default function App() {
 
   const step = !current ? 0 : decision === 'pending' ? 1 : decision === 'improve' ? 2 : 3;
   const locked = !!busy;
+  const outputTooLong = !!current && current.output.length > 16000;
+  // 고친 프롬프트가 있으면 재실행, 없으면 상위 모델 요청이 주요 동작
+  const rerunNext = !!current && !!prompt.trim() && prompt.trim() !== current.prompt || catalog.teacherReady && outputTooLong;
   return <div className="app-shell">
     <a className="skip-link" href="#workspace">본문 바로가기</a>
     <WorkspaceHeader disabled={locked || catalog.loading} onNew={requestNewTask} step={step} skippedEdit={!previous} />
@@ -180,10 +192,11 @@ export default function App() {
       <div className="workspace-grid">
         <PromptPanel mode={!current ? 'new' : decision === 'improve' ? 'edit' : 'locked'} models={catalog.models} model={current?.model ?? catalog.model}
           prompt={shownPrompt} busy={locked} loadingModels={catalog.loading} modelsFailed={catalog.failed} failureShown={catalog.failed && !!error}
-          onModel={catalog.setModel} onPrompt={value => { student.clearFailed(); setPrompt(value); }} onRun={run} onRefresh={() => void refreshModels(true)}>
-          {current && decision === 'improve' && <TeacherRequest feedback={feedback} busy={locked} revising={busy === revising}
-            outputTooLong={current.output.length > 16000} noPrompt={!prompt.trim()}
-            onFeedback={setFeedback} onRevise={revise} onStop={() => teacherRequest.current?.abort()} />}
+          onModel={catalog.setModel} onPrompt={value => { student.clearFailed(); setPrompt(value); }} onRun={run} onRefresh={() => void refreshModels(true)}
+          runPrimary={!current || rerunNext}
+          request={current && decision === 'improve' && <TeacherRequest feedback={feedback} busy={locked} revising={busy === revising}
+            ready={catalog.teacherReady} primary={!rerunNext} outputTooLong={outputTooLong} noPrompt={!prompt.trim()}
+            onFeedback={setFeedback} onRevise={revise} onCopy={() => void copyRequest()} onStop={() => teacherRequest.current?.abort()} />}>
           <ExportPanel prompt={shownPrompt} busy={locked} primary={decision === 'satisfied'} saveDraft={draft.enabled} storageError={draft.error}
             onSaveDraft={draft.toggle} onNotice={setNotice} onError={showError} />
         </PromptPanel>

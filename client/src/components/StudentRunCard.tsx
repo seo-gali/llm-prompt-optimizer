@@ -35,7 +35,7 @@ export default function StudentRunCard({ run, rerun, onStop }: { run: StudentRun
   }
   const running = status === 'running';
   const metric = 'percent' in progress ? progress.percent + '%' : count;
-  return <section className="run-card" data-state={status} aria-label="Student 작업 진행 상황">
+  return <section className="run-card" data-state={status} aria-label="하위 모델 작업 진행 상황">
     <span className="sr-only" aria-live="polite" aria-atomic="true">{labels[current]} {states[status]}</span>
     <ol className="run-steps">
       {labels.map((label, index) => {
