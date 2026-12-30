@@ -15,7 +15,7 @@ export class RequestError extends Error {
 const unreachable = () => new RequestError('앱 서버에 연결할 수 없습니다. 터미널에서 서버를 다시 실행해 주세요.', 0);
 
 function invalidResponse(): never {
-  throw new Error('서버 응답 형식이 올바르지 않습니다. 서버 상태를 확인하고 다시 시도하세요.');
+  throw new Error('서버 응답 형식이 올바르지 않습니다. 서버 상태를 확인하고 다시 시도해 주세요.');
 }
 
 function isProgress(data: unknown): data is Parameters<ProgressHandler>[0] {
@@ -38,7 +38,7 @@ async function readProgress(response: Response, report: ProgressHandler) {
     while (true) {
       // 중지는 그대로 전달, 그 밖의 읽기 실패는 연결 끊김
       const { done, value } = await reader.read().catch(cause => { throw cause.name === 'TypeError' ? unreachable() : cause; });
-      if (done) throw new Error('최종 답변이 도착하기 전에 서버 연결이 끊겼습니다.');
+      if (done) throw new Error('결과가 도착하기 전에 서버 연결이 끊겼습니다.');
       buffer += value;
       let end;
       while ((end = buffer.indexOf('\n')) !== -1) {

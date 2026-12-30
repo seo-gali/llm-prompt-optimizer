@@ -11,8 +11,8 @@ export function useModels() {
   function selectFirst(list = models) {
     setModel(list.find(item => item.available)?.id ?? '');
   }
-  // 세션 모델 고정 시 선택 유지. 중복 조회는 null 반환.
-  async function refresh(locked: boolean) {
+  // 중복 조회는 null 반환
+  async function refresh() {
     if (inFlight.current) return null;
     inFlight.current = true;
     setLoading(true);
@@ -20,12 +20,12 @@ export function useModels() {
       const { models: list } = await getModels();
       setModels(list);
       setFailed(false);
-      if (!locked && !list.some(item => item.id === model && item.available)) selectFirst(list);
+      if (!list.some(item => item.id === model && item.available)) selectFirst(list);
       return list;
     } catch (cause) {
       setModels([]);
       setFailed(true);
-      if (!locked) setModel('');
+      setModel('');
       throw cause;
     } finally {
       inFlight.current = false;

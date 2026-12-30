@@ -27807,6 +27807,17 @@
       "sha256": "1c40544020a2e633068ed43a98eb5c0fed7d64a1c6d6f2382e43df91419dad62",
       "integrity": "sha512-8sUxsIgp175/A8kK3cJmYV+cVHdGPkvx0nXLJjzp6lfPDVWZEQ2UZJqbs/7Z8LXvzqdKcBa2FTKiTLmth4YMHQ=="
     },
+    "font": {
+      "source": "https://registry.npmjs.org/pretendard/-/pretendard-1.3.9.tgz",
+      "version": "1.3.9",
+      "license": "OFL-1.1",
+      "receivedAt": "2026-12-30T14:04:25Z",
+      "packagePath": "package/dist/web/variable/woff2/PretendardVariable.woff2",
+      "path": "client/public/fonts/PretendardVariable.woff2",
+      "algorithm": "SHA-256",
+      "sha256": "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4",
+      "integrity": "sha512-PaQAADyLY5v4kYFwkpSJHbSSYIkiriY/1xXw75TKoZ9UQQqeU+tvP05yTdZAWibiIYoo8ZKtRv8PM7w0IaywSw=="
+    },
     "browser": {
       "source": "https://www.google.com/chrome/",
       "version": "159.0.8154.113",

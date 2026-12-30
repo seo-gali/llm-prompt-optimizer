@@ -4,44 +4,54 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LLM Prompt Optimizer · Ollama 프롬프트 비교와 설치 가이드</title>
-  <meta name="description" content="같은 Ollama 모델에서 프롬프트를 수정하기 전과 후의 답변을 비교해 보세요. 회의 메모로 따라 하는 네 단계 예시와 Windows 설치 방법을 안내합니다.">
+  <meta name="description" content="같은 Ollama 모델에서 프롬프트를 수정하기 전과 후의 결과를 비교해 보세요. 회의 메모로 따라 하는 네 단계 예시와 Windows 설치 방법을 안내합니다.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <style>
+    @font-face { font-family: "Pretendard Variable"; src: url("client/public/fonts/PretendardVariable.woff2") format("woff2"); font-weight: 45 920; font-display: swap }
     :root {
       color-scheme: light dark;
-      --paper: #f7f7f2;
-      --panel: #fffefa;
-      --wash: #eff3ed;
-      --ink: #152633;
-      --muted: #4d626c;
-      --accent: #006859;
-      --line: #d0dcd7;
-      --focus: #005fb0;
-      font: 16px/1.7 system-ui, "Malgun Gothic", sans-serif;
+      --paper: #fef9f2;
+      --panel: #fff;
+      --wash: #fdf1e2;
+      --ink: #14161c;
+      --muted: #5c5550;
+      --accent: #b34700;
+      --fill: #ff8f1f;
+      --fill-hover: #f57c00;
+      --on-fill: #1f1206;
+      --prompt: #d95f00;
+      --result: #1c7a3a;
+      --line: #eadfd2;
+      --focus: #1f6fe0;
+      font: 16px/1.7 "Pretendard Variable", Pretendard, system-ui, "Malgun Gothic", sans-serif;
       word-break: keep-all;
       overflow-wrap: anywhere;
       scroll-padding-block: 1.5rem;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --paper: #0e1d27;
-        --panel: #182e3a;
-        --wash: #122832;
-        --ink: #edf6f5;
-        --muted: #b3cacd;
-        --accent: #77dfc9;
-        --line: #35505a;
-        --focus: #a7d6ff;
+        --paper: #1b1613;
+        --panel: #26201b;
+        --wash: #211b17;
+        --ink: #fbf3ea;
+        --muted: #c9bbae;
+        --accent: #ffb067;
+        --fill: #ff9d42;
+        --fill-hover: #ffb067;
+        --prompt: #ffb067;
+        --result: #7fd896;
+        --line: #453a31;
+        --focus: #8dbbff;
       }
     }
     * { box-sizing: border-box }
     body, h1, h2, h3, p, ol, pre, figure { margin: 0 }
-    body { color: var(--ink); background: var(--paper); letter-spacing: -.022em }
-    h1, h2, h3 { line-height: 1.27; letter-spacing: -.05em; text-wrap: balance }
+    body { color: var(--ink); background: var(--paper); letter-spacing: -.01em }
+    h1, h2, h3 { line-height: 1.27; letter-spacing: -.03em; text-wrap: balance }
     h2 { font-size: clamp(1.6rem, 3vw, 2.45rem) }
     h3 { font-size: 1.15rem }
     p { text-wrap: pretty }
-    strong { color: var(--ink) }
+    strong { color: var(--ink); white-space: nowrap }
     img, svg { display: block; max-width: 100% }
     img { height: auto }
     svg { flex-shrink: 0 }
@@ -57,45 +67,34 @@
     .wrap { width: min(72rem, 100% - clamp(2.25rem, 10vw, 8rem)); margin-inline: auto }
     .row, .brand, .buttons, nav, .btn, #menu-toggle, #copy { display: flex; align-items: center; gap: .65rem }
     .row { justify-content: space-between }
-    .brand, nav a, .btn, .flow a { color: inherit; text-decoration: none }
+    .brand, nav a, .btn { color: inherit; text-decoration: none }
     header { border-bottom: 1px solid var(--line) }
     header .wrap { min-height: 5rem; padding-block: .75rem }
-    .brand { font-size: 1.1rem; font-weight: 730; letter-spacing: -.045em; line-height: 1.25 }
+    .brand { font-size: 1.1rem; font-weight: 730; letter-spacing: -.02em; line-height: 1.25 }
     nav { gap: clamp(1.35rem, 2.9vw, 2.7rem); font-size: .94rem; font-weight: 600 }
     nav a { padding-block: .5rem }
     nav a:hover, .brand:hover, summary:hover { color: var(--accent) }
     #menu-toggle { display: none }
     .btn, #menu-toggle {
-      min-height: 2.875rem; justify-content: center; border-radius: .7rem; background: var(--accent); color: var(--paper);
+      min-height: 2.875rem; justify-content: center; border-radius: .7rem; background: var(--fill); color: var(--on-fill);
       font-size: .96rem; line-height: 1.35; padding: .7rem 1.15rem; font-weight: 700;
     }
     .btn.secondary, .btn.github, #menu-toggle { background: var(--panel); border: 1px solid var(--line); color: var(--ink) }
     .btn.github { min-height: 2.625rem; font-size: .9rem; padding: .55rem .9rem }
-    .btn:hover, #menu-toggle:hover { background: var(--ink); color: var(--paper) }
+    .btn:hover { background: var(--fill-hover) }
+    .btn.secondary:hover, .btn.github:hover, #menu-toggle:hover { background: var(--wash); border-color: var(--accent); color: var(--accent) }
     .hero .wrap, .guide-body, .setup {
       display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); align-items: center;
       gap: clamp(2rem, 5vw, 5rem);
     }
     .hero .wrap { padding-block: clamp(2.75rem, 5.5vw, 5rem) }
-    h1 { font-size: clamp(2rem, 4.65vw, 3.8rem); letter-spacing: -.068em; line-height: 1.18 }
-    h1 span, .step [aria-expanded=true] { color: var(--accent) }
+    h1 { font-size: clamp(2rem, 4.65vw, 3.8rem); letter-spacing: -.035em; line-height: 1.18 }
+    h1 span { color: var(--prompt) }
+    h1 .result { color: var(--result) }
+    .step [aria-expanded=true] { color: var(--accent) }
     .intro { margin-top: 1.35rem; color: var(--muted); font-size: clamp(1rem, 1.45vw, 1.2rem); max-width: 30em }
     .buttons { margin-top: 2rem; flex-wrap: wrap; gap: .75rem }
-    .hero-art img { width: 100%; filter: hue-rotate(-42deg) saturate(.78) }
-    .flow { border-top: 1px solid var(--line); padding-block: clamp(2.5rem, 5vw, 4.5rem) }
-    .flow ol {
-      list-style: none; padding: 0; margin-top: 1.8rem; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: .9rem; counter-reset: step;
-    }
-    .flow li { counter-increment: step }
-    .flow a {
-      position: relative; display: block; height: 100%; padding: clamp(1rem, 1.6vw, 1.4rem);
-      border-radius: 1rem; border: 1px solid var(--line); background: var(--panel);
-    }
-    .flow a::before { content: counter(step, decimal-leading-zero); font-size: .86rem; font-weight: 600; color: var(--accent); position: absolute; right: 1.3rem; top: 1.3rem }
-    .flow svg { width: 4.7rem; margin-bottom: 1.25rem }
-    .flow p { color: var(--muted); margin-top: .6rem; font-size: .94rem }
-    .flow a:hover, .flow a:focus-visible, .preview:hover { border-color: var(--accent); box-shadow: 0 8px 22px #092f3710 }
+    .hero-art img { width: 100%; border: 1px solid var(--line); border-radius: 1rem }
     .guide, .setup { padding-block: clamp(3rem, 7vw, 6rem) }
     .guide { background: var(--wash); border-block: 1px solid var(--line) }
     .guide-head p, .setup p, figcaption { color: var(--muted) }
@@ -112,11 +111,11 @@
     .step p { padding: 0 0 1.25rem 2rem; color: var(--muted) }
     .preview {
       display: block; position: relative; width: 100%; background: var(--panel); cursor: zoom-in;
-      padding: .5rem .5rem 3.25rem; border-radius: .95rem; border: 1px solid var(--line); box-shadow: 0 20px 46px #162d3710;
+      padding: .5rem .5rem 3.25rem; border-radius: .95rem; border: 1px solid var(--line);
     }
-    .preview img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; border-radius: .6rem }
+    .preview img { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #fff; border-radius: .6rem }
     .zoom {
-      color: #fff; background: #153144; border: 1px solid #def4ef; border-radius: 50%; width: 2.5rem; height: 2.5rem;
+      color: #fff; background: #2b211b; border: 1px solid #fbf3ea; border-radius: 50%; width: 2.5rem; height: 2.5rem;
       display: grid; place-items: center; position: absolute; bottom: .85rem; right: .85rem;
     }
     figcaption { margin-top: .85rem; text-align: center; font-size: .875rem }
@@ -124,31 +123,30 @@
       border: 1px solid var(--line); color: var(--ink); background: var(--panel); border-radius: 1rem;
       padding: .75rem; width: fit-content; max-width: calc(100% - 2rem); max-height: calc(100dvh - 2rem);
     }
-    dialog::backdrop { background: #061824c9 }
+    dialog::backdrop { background: #1b1613c9 }
     dialog .row { margin: 0 0 .65rem .5rem }
     dialog button { font-size: 1.75rem; line-height: 1; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--wash) }
     dialog img { width: auto; max-height: 78dvh; object-fit: contain; margin: auto }
     body:has(dialog[open]) { overflow: hidden }
     .setup { grid-template-columns: minmax(0, .82fr) minmax(0, 1.2fr); align-items: start }
     .setup .btn { display: inline-flex; margin-top: 1.25rem }
-    .terminal { background: #102635; color: #f0faf9; border-radius: 1rem; border: 1px solid #365463; --focus: #89e8d4 }
-    .terminal .row { padding: .75rem 1.2rem; border-bottom: 1px solid #345366; color: #b9d1db; font-size: .9rem }
-    #copy { min-height: 2.5rem; padding: .3rem .65rem; background: #24485a; color: white; border-radius: .45rem; font: 600 .85rem system-ui,sans-serif }
-    #copy:hover { background: #306773 }
+    .terminal { background: #221a15; color: #fbf3ea; border-radius: 1rem; border: 1px solid #453a31; --focus: #8dbbff }
+    .terminal .row { padding: .75rem 1.2rem; border-bottom: 1px solid #453a31; color: #c9bbae; font-size: .9rem }
+    #copy { min-height: 2.5rem; padding: .3rem .65rem; background: #45352a; color: white; border-radius: .45rem; font-size: .85rem; font-weight: 600 }
+    #copy:hover { background: #5c4738 }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 1.4rem; font: .93rem/1.95 ui-monospace, Consolas, "Malgun Gothic", monospace }
     pre code { line-height: inherit; font-size: inherit }
     pre b { font-weight: inherit; white-space: nowrap }
-    pre span { color: #83ecd0 }
+    pre span { color: #ffb067 }
+    .address a { display: inline-block; margin-bottom: .5rem }
     .address { padding-bottom: 1.4rem; font-size: .95rem }
     details { border-top: 1px solid var(--line); padding-block: .95rem }
     summary { font-weight: 650 }
     details p { font-size: .94rem }
     footer { background: var(--wash); border-top: 1px solid var(--line); font-size: .875rem; color: var(--muted) }
     footer .wrap { padding-block: 1.5rem; flex-wrap: wrap; gap: 1rem }
-    footer .row .row { flex-wrap: wrap; gap: 1.1rem }
     footer a { padding-block: .5rem }
     @media (max-width: 58rem) {
-      .flow ol { grid-template-columns: repeat(2, minmax(0, 1fr)) }
       .guide-body, .setup { grid-template-columns: minmax(0, 1fr); gap: 1.75rem }
       .step button { padding-block: 1rem }
       .guide-body { margin-top: 1.5rem }
@@ -163,15 +161,10 @@
       #menu-toggle[aria-expanded=false] + nav { display: none }
       .hero .wrap { grid-template-columns: minmax(0, 1fr); gap: 1rem }
       h1 { font-size: clamp(2rem, 8.6vw, 3.15rem) }
-      .hero-art { width: min(26rem, 92%); margin-inline: auto }
-      .buttons { margin-top: 1.4rem }
+            .buttons { margin-top: 1.4rem }
     }
     @media (max-width: 33rem) {
-      .flow ol { grid-template-columns: minmax(0, 1fr); gap: .75rem }
-      .flow a { display: grid; grid-template-columns: 3.65rem minmax(0, 1fr); gap: .35rem .8rem }
-      .flow a::before { display: none }
-      .flow svg { width: 100%; grid-row: 1 / 3; align-self: center; margin: 0 }
-      .flow p { margin: 0; font-size: .9rem }
+      .hero-art { display: none }
       .buttons { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: .55rem }
       .buttons .btn { font-size: .91rem; padding-inline: .45rem; gap: .4rem }
       .terminal .row { padding-inline: .85rem; flex-wrap: wrap }
@@ -182,8 +175,8 @@
     }
     @media (prefers-reduced-motion: no-preference) {
       :root { scroll-behavior: smooth }
-      .btn, .flow a, .preview, #menu-toggle { transition: background-color .16s, color .16s, box-shadow .16s, border-color .16s, transform .08s }
-      .btn:active, .flow a:active, #menu-toggle:active, #copy:active { transform: scale(.98) }
+      .btn, .preview, #menu-toggle { transition: background-color .16s, color .16s, border-color .16s, transform .08s }
+      .btn:active, #menu-toggle:active, #copy:active { transform: scale(.98) }
     }
     @media (forced-colors: active) {
       .btn, #copy, .terminal { border: 1px solid ButtonText }
@@ -193,19 +186,10 @@
 </head>
 <body>
   <a class="skip-link" href="#top">본문 바로가기</a>
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="spark" viewBox="0 0 32 32">
-      <path d="M16 0Q18 14 32 16Q18 18 16 32Q14 18 0 16Q14 14 16 0" fill="currentColor"/>
-    </symbol>
-    <linearGradient id="blue" x2=".7" y2="1"><stop stop-color="#87bcff"/><stop offset="1" stop-color="#2c5bf3"/></linearGradient>
-    <linearGradient id="green" x2=".5" y2="1"><stop stop-color="#69e5d0"/><stop offset="1" stop-color="#06ad99"/></linearGradient>
-    <linearGradient id="violet" x2=".8" y2="1"><stop stop-color="#c9a9ff"/><stop offset="1" stop-color="#8444ec"/></linearGradient>
-    <linearGradient id="amber" x2=".4" y2="1"><stop stop-color="#ffd883"/><stop offset="1" stop-color="#ff903b"/></linearGradient>
-  </svg>
   <header>
     <div class="wrap row">
       <a class="brand" href="#top">
-        <svg width="38" height="38" aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#006859"/><path d="m10 12 8 8-8 8" fill="none" stroke="#fffdf6" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 28h9" stroke="#8bf1ca" stroke-width="3.6" stroke-linecap="round"/></svg>
+        <svg width="38" height="38" aria-hidden="true" viewBox="0 0 40 40"><rect width="40" height="40" rx="11" fill="#ff8f1f"/><path d="m10 12 8 8-8 8" fill="none" stroke="#1f1206" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M21 28h9" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></svg>
         LLM Prompt Optimizer
       </a>
       <button id="menu-toggle" aria-expanded="false" aria-controls="page-nav">
@@ -214,7 +198,6 @@
         </svg>메뉴
       </button>
       <nav id="page-nav" aria-label="페이지 메뉴">
-        <a href="#flow">작동 원리</a>
         <a href="#guide">사용 예시</a>
         <a href="#start">설치 및 실행</a>
         <a class="btn github" href="https://github.com/seo-gali/llm-prompt-optimizer" aria-label="GitHub 저장소 열기">
@@ -230,8 +213,8 @@
     <section class="hero" aria-labelledby="title">
       <div class="wrap">
         <div class="hero-text">
-          <h1 id="title">프롬프트를 바꾸면<br><span>답변이 달라질까요?</span></h1>
-          <p class="intro">같은 Ollama 모델로 수정 전후의 답변을 비교해 보세요. 직접 평가하고, 필요할 때만 OpenAI에 프롬프트 수정을 요청할 수 있습니다.</p>
+          <h1 id="title"><span>프롬프트</span>를 바꾸면<br><span class="result">결과</span>가 달라질까요?</h1>
+          <p class="intro">같은 Ollama 모델에서 프롬프트 수정 전후의 결과를 비교합니다. 수정은 직접 하거나 OpenAI에 요청할 수 있습니다.</p>
           <div class="buttons">
             <a class="btn" href="#start">설치하기</a>
             <a class="btn secondary" href="#guide">
@@ -241,125 +224,45 @@
             </a>
           </div>
         </div>
-        <div class="hero-art"><img fetchpriority="high" src="assets/optimizer.svg" alt="프롬프트 입력창과 정리된 답변을 든 로봇" width="640" height="480"></div>
+        <div class="hero-art"><img fetchpriority="high" src="assets/prompt-comparison.webp" alt="직전 결과와 재실행 결과를 나란히 비교하는 앱 화면" width="996" height="844"></div>
       </div>
-    </section>
-    <section class="flow wrap" id="flow" tabindex="-1" aria-labelledby="flow-title">
-      <h2 id="flow-title">프롬프트를 다듬는 네 단계</h2>
-      <ol>
-        <li>
-          <a href="#guide" data-index="0">
-            <svg viewBox="0 0 142 122" fill="none" aria-hidden="true">
-              <circle cx="71" cy="61" r="60" fill="#eaf2ff"/>
-              <ellipse cx="72" cy="98" rx="49" ry="6" fill="#c6dbff"/>
-              <rect x="28" y="27" width="86" height="66" rx="9" fill="url(#blue)"/>
-              <rect x="34" y="33" width="74" height="51" rx="5" fill="#fff"/>
-              <path d="M34 42h74" stroke="#d2e3ff" stroke-width="1.6"/>
-              <circle cx="40" cy="38" r="1.6" fill="#5894ff"/><circle cx="46" cy="38" r="1.6" fill="#8ab9ff"/>
-              <path d="M54 53l10 9-10 9m17-1h14" stroke="#336cfa" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M20 89h102q0 9-10 9H30q-10 0-10-9" fill="#477df1"/><path d="M59 89h24l-3 4H62Z" fill="#b6d6ff"/>
-              <use href="#spark" x="104" y="15" width="25" height="25" color="#77aaff"/>
-            </svg>
-            <h3>로컬 모델 실행</h3>
-            <p>Ollama 모델을 고르고 처음 작성한 프롬프트를 실행합니다.</p>
-          </a>
-        </li>
-        <li>
-          <a href="#guide" data-index="1">
-            <svg viewBox="0 0 142 122" fill="none" aria-hidden="true">
-              <circle cx="71" cy="61" r="60" fill="#e1f9f5"/>
-              <g transform="rotate(-7 67 57)">
-                <path d="M42 29h48q14 0 14 14v24q0 14-14 14H60L42 94V81q-14 0-14-14V43q0-14 14-14" fill="#8bdfd5"/>
-                <path d="M42 25h48q14 0 14 14v24q0 14-14 14H59L42 89V77q-14 0-14-14V39q0-14 14-14" fill="white" stroke="#8fdfd3" stroke-width="2"/>
-                <path d="M44 43h43M44 53h32M44 63h18" stroke="#56cdbb" stroke-width="5" stroke-linecap="round"/>
-              </g>
-              <circle cx="94" cy="79" r="24" fill="url(#green)" stroke="white" stroke-width="3"/>
-              <path d="M84 79l7 7 13-15" stroke="white" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
-              <use href="#spark" x="109" y="26" width="19" height="19" color="#2dcdb9"/>
-            </svg>
-            <h3>직접 평가</h3>
-            <p>만족하면 결과를 확정하고, 아쉬운 점이 있으면 피드백을 적습니다.</p>
-          </a>
-        </li>
-        <li>
-          <a href="#guide" data-index="2">
-            <svg viewBox="0 0 142 122" fill="none" aria-hidden="true">
-              <circle cx="71" cy="61" r="60" fill="#f1ebff"/>
-              <g transform="rotate(-9 64 59)">
-                <rect x="35" y="25" width="60" height="77" rx="10" fill="#d2bbff"/>
-                <rect x="35" y="21" width="60" height="77" rx="10" fill="white" stroke="#cfb4ff" stroke-width="2"/>
-                <path d="M49 42h31M49 53h24M49 64h13" stroke="#b08af6" stroke-linecap="round" stroke-width="5"/>
-              </g>
-              <g transform="rotate(40 91 66)">
-                <path d="M83 36q0-7 8-7t8 7v50l-8 15-8-15Z" fill="url(#violet)"/>
-                <path d="M83 44h16" stroke="white" stroke-width="3"/>
-                <path d="M83 86h16l-8 15Z" fill="#8850de"/>
-              </g>
-              <use href="#spark" x="78" y="11" width="34" height="34" color="#9d61fa"/>
-              <use href="#spark" x="109" y="14" width="15" height="15" color="#c296ff"/>
-            </svg>
-            <h3>프롬프트 수정</h3>
-            <p>OpenAI가 제안한 수정안을 읽고 원하는 표현으로 편집합니다.</p>
-          </a>
-        </li>
-        <li>
-          <a href="#guide" data-index="3">
-            <svg viewBox="0 0 142 122" fill="none" aria-hidden="true">
-              <circle cx="71" cy="61" r="60" fill="#fff2df"/>
-              <g transform="rotate(-9 51 57)">
-                <rect x="23" y="25" width="57" height="69" rx="9" fill="#ffda9b"/>
-                <rect x="23" y="22" width="57" height="69" rx="9" fill="white" stroke="#fdc773" stroke-width="2"/>
-                <path d="M35 37h32m-32 12h25m-25 12h16" stroke="#ffba61" stroke-width="5" stroke-linecap="round"/>
-              </g>
-              <g transform="rotate(9 92 67)">
-                <rect x="64" y="35" width="53" height="67" rx="9" fill="url(#amber)"/>
-                <path d="M76 51h28m-28 10h20m-13 19 6 6 12-14" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.5"/>
-              </g>
-              <use href="#spark" x="97" y="11" width="23" height="23" color="#ffa738"/>
-            </svg>
-            <h3>같은 모델로 비교</h3>
-            <p>직접 재실행한 뒤 직전 답변과 새 답변을 나란히 살펴봅니다.</p>
-          </a>
-        </li>
-      </ol>
     </section>
     <section id="guide" tabindex="-1" class="guide" aria-labelledby="guide-title">
       <div class="wrap">
         <div class="guide-head">
           <h2 id="guide-title">회의 메모로 따라 해 보기</h2>
-          <p>단계별로 화면을 살펴보며 회의 요약을 담당자와 기한이 보이는 할 일 목록으로 바꿔 봅니다.</p>
         </div>
         <div class="guide-body">
           <div id="steps">
             <div class="step">
-              <h3><button data-step="1" aria-expanded="true" aria-controls="input"
-                data-image="input" data-alt="Ollama 모델과 최초 프롬프트를 선택한 실행 화면">첫 프롬프트 실행</button></h3>
-              <p id="input">설치된 Student 모델을 선택해 주세요. “회의 메모를 요약해 줘” 아래에 메모를 붙이고 <strong>Student 실행</strong>을 누릅니다. 첫 답변은 로컬에서 생성됩니다.</p>
+              <h3><button id="step-1" data-step="1" aria-expanded="true" aria-controls="input"
+                data-image="input" data-alt="프롬프트를 입력하고 Student 모델을 선택한 화면">첫 프롬프트 실행</button></h3>
+              <p id="input">설치된 Student 모델을 선택해 주세요. “회의 메모를 요약해 줘” 아래에 메모를 붙이고 <strong>Student 실행</strong>을 누릅니다. 결과는 로컬에서 생성됩니다.</p>
             </div>
             <div class="step">
-              <h3><button data-step="2" aria-expanded="false" aria-controls="feedback"
-                data-image="feedback" data-alt="개선할 점을 적고 Teacher에 수정을 요청하는 화면">아쉬운 점 적기</button></h3>
-              <p id="feedback" hidden>첫 요약에 기한이 빠졌습니다. <strong>개선 요청</strong>을 누르고 “담당자별 할 일과 기한을 보여 주고 미정인 사항을 구분해 줘”라고 적습니다. 전송 안내를 확인하고 <strong>Teacher에 수정 요청</strong>을 누릅니다.</p>
+              <h3><button id="step-2" data-step="2" aria-expanded="false" aria-controls="feedback"
+                data-image="feedback" data-alt="수정할 내용을 적고 Teacher에 수정을 요청하는 화면">Teacher에 수정 요청</button></h3>
+              <p id="feedback" hidden>첫 결과에 기한이 빠졌습니다. <strong>프롬프트 수정</strong>을 누르고 “담당자별 할 일과 기한을 보여 주고 미정인 사항을 구분해 줘”라고 적습니다. 전송 안내를 확인하고 <strong>Teacher에 수정 요청</strong>을 누릅니다.</p>
             </div>
             <div class="step">
-              <h3><button data-step="3" aria-expanded="false" aria-controls="editor"
-                data-image="editor" data-alt="OpenAI Teacher가 제안한 수정 프롬프트를 검토하고 편집하는 화면">수정안 검토와 재실행</button></h3>
-              <p id="editor" hidden>새 프롬프트에 담당자와 기한을 구분하라는 지시가 들어갔는지 확인해 주세요. 필요한 내용을 편집하고 <strong>같은 Student로 재실행</strong>을 누릅니다.</p>
+              <h3><button id="step-3" data-step="3" aria-expanded="false" aria-controls="editor"
+                data-image="editor" data-alt="Teacher의 수정안을 확인하고 편집하는 화면">수정안 확인과 재실행</button></h3>
+              <p id="editor" hidden>수정안에 담당자와 기한을 구분하라는 지시가 들어갔는지 확인해 주세요. 필요한 내용을 편집하고 <strong>Student 재실행</strong>을 누릅니다.</p>
             </div>
             <div class="step">
-              <h3><button data-step="4" aria-expanded="false" aria-controls="comparison"
-                data-image="comparison" data-alt="수정 전 일반 요약과 수정 후 담당자별 할 일을 나란히 보여 주는 비교 화면">두 답변 비교와 저장</button></h3>
+              <h3><button id="step-4" data-step="4" aria-expanded="false" aria-controls="comparison"
+                data-image="comparison" data-alt="수정 전 일반 요약과 수정 후 담당자별 할 일을 나란히 보여 주는 비교 화면">결과 비교와 확정</button></h3>
               <p id="comparison" hidden>민지와 준호의 기한, 미정인 배포일을 확인해 주세요. <strong>결과 확정</strong>을 누르고 프롬프트를 복사하거나 TXT로 저장합니다.</p>
             </div>
           </div>
           <figure>
             <button class="preview" aria-haspopup="dialog" aria-label="앱 예시 화면 확대" aria-describedby="screen">
-              <img src="assets/prompt-input.webp" id="screen" alt="Ollama 모델과 최초 프롬프트를 선택한 실행 화면">
+              <img src="assets/prompt-input.webp" id="screen" alt="프롬프트를 입력하고 Student 모델을 선택한 화면">
               <span class="zoom"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6m-3-3v6"/>
               </svg></span>
             </button>
-            <figcaption>화면을 누르면 크게 볼 수 있습니다. 예시 답변은 모의 응답입니다.</figcaption>
+            <figcaption>모의 결과를 넣은 예시 화면</figcaption>
           </figure>
         </div>
       </div>
@@ -369,8 +272,7 @@
         <h2 id="start-title">내 PC에서 시작하기</h2>
         <p>Windows x64에서 Git, Node.js 24.12 이상, <code>tar</code>를 준비해 주세요. Ollama에 텍스트 생성 모델을 설치하고 실행해 주세요. 앱에서 <strong>모델 새로고침</strong>을 누르면 로컬 생성 모델을 자동으로 찾습니다.</p>
         <p>첫 실행 시 모델 파일의 SHA-256을 검증합니다. 모델 크기에 따라 시간이 걸릴 수 있습니다.</p>
-        <a class="btn" href="https://github.com/seo-gali/llm-prompt-optimizer#readme">GitHub에서 설치 안내 보기
-        </a>
+        <a class="btn secondary" href="https://github.com/seo-gali/llm-prompt-optimizer#readme">GitHub에서 설치 안내 보기</a>
       </div>
       <div>
         <div class="terminal">
@@ -391,8 +293,8 @@
         <p class="address"><a href="http://127.0.0.1:5173" target="_blank" rel="noopener">로컬 앱 열기 (새 탭)</a><br>마지막 앱 창을 닫으면 5초 뒤 서버가 종료됩니다. 즉시 종료하려면 터미널에서 <kbd>Ctrl+C</kbd>를 눌러 주세요.</p>
         <details>
           <summary>OpenAI 키는 언제 필요한가요?</summary>
-          <p>로컬 모델은 키 없이 사용할 수 있습니다. Teacher로 수정하려면 프로젝트 루트의 <code>.env</code>에 <code>OPENAI_API_KEY</code>와 <code>OPENAI_MODEL</code>을 지정하고 서버를 다시 시작해 주세요.</p>
-          <p><strong>Teacher에 수정 요청</strong>을 누르면 현재 프롬프트, 모델 ID, 직전 답변, 피드백이 OpenAI로 전송되며 API 비용이 발생할 수 있습니다.</p>
+          <p>로컬 모델은 키 없이 사용할 수 있습니다. Teacher에 수정을 요청하려면 프로젝트 루트의 <code>.env</code>에 <code>OPENAI_API_KEY</code>와 <code>OPENAI_MODEL</code>을 지정하고 서버를 다시 시작해 주세요.</p>
+          <p><strong>Teacher에 수정 요청</strong>을 누르면 프롬프트, Student 모델명, 직전 결과, 수정 내용이 OpenAI로 전송되며 API 비용이 발생할 수 있습니다.</p>
         </details>
         <details>
           <summary>모델을 선택할 수 없거나 해시가 다르다면?</summary>
@@ -404,11 +306,7 @@
   <footer>
     <div class="wrap row">
       <span>© <span id="year">2026</span> LLM Prompt Optimizer</span>
-      <div class="row">
-        <a href="https://github.com/seo-gali/llm-prompt-optimizer/blob/main/README.md">프로젝트 문서</a>
-        <a href="https://github.com/seo-gali/llm-prompt-optimizer/blob/main/AGENTS.md">개발 가이드</a>
-        <a href="#top">맨 위로 ↑</a>
-      </div>
+      <a href="https://github.com/seo-gali/llm-prompt-optimizer/blob/main/AGENTS.md">개발 가이드</a>
     </div>
   </footer>
   <dialog aria-labelledby="screen-title">
@@ -459,17 +357,17 @@
 
     steps[0].setAttribute('aria-disabled', 'true');
     steps.forEach((button, index) => button.addEventListener('click', () => {
-      if (button.getAttribute('aria-expanded') !== 'true') selectStep(index);
+      if (button.getAttribute('aria-expanded') === 'true') return;
+      selectStep(index);
+      history.replaceState(null, '', '#' + button.id);
     }));
-    document.querySelectorAll('.flow a').forEach(link => {
-      link.addEventListener('click', event => {
-        event.preventDefault();
-        const index = Number(link.dataset.index);
-        selectStep(index);
-        steps[index].focus();
-        steps[index].scrollIntoView({ block: 'center' });
-      });
-    });
+    // 펼친 단계를 주소에 남겨 공유와 뒤로 가기에서 복원
+    function openFromHash() {
+      const index = [...steps].findIndex(button => '#' + button.id === location.hash);
+      if (index >= 0) selectStep(index);
+    }
+    addEventListener('hashchange', openFromHash);
+    openFromHash();
 
     document.querySelector('.preview').addEventListener('click', () => {
       const enlarged = dialog.querySelector('img');

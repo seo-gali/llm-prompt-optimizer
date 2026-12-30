@@ -12,13 +12,14 @@
   </script>
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <style>
+    @font-face { font-family: "Pretendard Variable"; src: url("client/public/fonts/PretendardVariable.woff2") format("woff2"); font-weight: 45 920; font-display: swap }
     :root {
       color-scheme: light dark;
-      --ink: #152633; --paper: #f7f7f2; --accent: #006859; --line: #d0dcd7;
-      font: 16px/1.65 system-ui, "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere;
+      --ink: #14161c; --paper: #fef9f2; --accent: #b34700; --fill: #ff8f1f; --fill-hover: #f57c00; --line: #eadfd2;
+      font: 16px/1.65 "Pretendard Variable", Pretendard, system-ui, "Malgun Gothic", sans-serif; word-break: keep-all; overflow-wrap: anywhere;
     }
     @media (prefers-color-scheme: dark) {
-      :root { --ink: #edf6f5; --paper: #0e1d27; --accent: #77dfc9; --line: #35505a }
+      :root { --ink: #fbf3ea; --paper: #1b1613; --accent: #ffb067; --fill: #ff9d42; --fill-hover: #ffb067; --line: #453a31 }
     }
     body {
       margin: auto; width: min(65rem, 88%); min-height: 100dvh; display: flex; flex-direction: column;
@@ -36,8 +37,8 @@
     p { margin: 0 }
     .actions, footer { display: flex; flex-wrap: wrap; gap: 1rem 1.3rem; align-items: center }
     .actions { margin-top: 2rem }
-    .home { background: var(--accent); color: var(--paper); border-radius: .7rem; padding: .7rem 1rem; text-decoration: none }
-    .home:hover { background: var(--ink) }
+    .home { background: var(--fill); color: #1f1206; border-radius: .7rem; padding: .7rem 1rem; text-decoration: none }
+    .home:hover { background: var(--fill-hover) }
     footer { border-top: 1px solid var(--line); justify-content: space-between; font-size: .875rem }
   </style>
 </head>

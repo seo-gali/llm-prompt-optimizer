@@ -59,6 +59,7 @@
 - 해시 기록이 없거나 값이 불일치하거나 검증할 수 없으면 해당 리소스의 사용을 중단하고 대상·출처·실패 사유를 보고한다. 검증 실패를 통과시키기 위해 기록된 해시를 자동으로 덮어쓰지 않는다.
 - 리소스 갱신 시 출처와 변경 내용을 확인한 뒤 새 해시를 기록하고 사용 전에 다시 검증한다. 제공자가 신뢰 가능한 경로로 공개한 해시가 있으면 최초 수신 시에도 대조한다. 해시 일치는 출처의 신뢰성이나 실행 권한을 대신하지 않으며 기존 승인·보안 경계를 유지한다.
 - 공통 실행 리소스 기준은 `resource-hashes.json`에 기록한다. 개발·빌드·테스트·서버 시작은 의존성 검증 후 수행한다.
+- 화면 글꼴 Pretendard는 `client/public/fonts/`에 라이선스와 함께 두고 `resource-hashes.json`의 `tooling.font`에 기록한다. 빌드와 개발 서버 시작 전에 해시를 대조한다.
 - 기존 기록에 없는 모델은 첫 실행 시 로컬 manifest, 모든 blob의 SHA-256과 Ollama digest를 대조한다. 통과한 모델은 `.model-hashes/`에 모델별 JSON으로 출처·ID·시각·경로·해시를 최초 한 번 기록한다. 개인 모델 정보가 담기므로 이 폴더는 Git에서 제외하고 보존한다.
 - 기록된 manifest와 설치본이 다르면, 설치본이 기록된 registry manifest에 그 사본 레이어 하나만 덧붙인 형식일 때 허용한다. 사본의 SHA-256은 기록된 manifest 해시와 같아야 하고, 사본 레이어를 뺀 모든 항목이 사본과 일치해야 한다.
 - 서버 시작 후 모델별 첫 추론 전에 manifest와 모든 blob의 SHA-256을 기록과 대조한다. 같은 서버에서 재실행할 때는 해시 기록, Ollama digest, manifest 내용과 각 파일의 실제 경로·장치·파일 식별자·크기·수정 시각·상태 변경 시각이 모두 같을 때만 메모리의 검증 결과를 재사용한다. 파일 상태가 바뀌면 전체 SHA-256을 다시 검증한다. 서버 재시작 시 검증 결과는 초기화된다.
@@ -108,6 +109,7 @@
 |---|---|
 | [index.html](index.html) | 저장소 루트에 있는 소개 페이지의 시작 파일. HTML, 스타일, 화면 전환 코드가 들어 있다. |
 | [assets/](assets/) | 소개 그림과 단계별 화면 이미지. 프로젝트 주소 아래에서도 열리도록 `assets/optimizer.svg`처럼 상대 경로를 쓴다. |
+| [client/public/fonts/](client/public/fonts/) | 로컬 앱과 소개 페이지가 함께 쓰는 Pretendard 글꼴과 라이선스. 옮기면 `index.html`과 두 `404.html`의 경로도 고친다. |
 | [.nojekyll](.nojekyll) | GitHub Pages에 Jekyll 변환을 건너뛰도록 알리는 빈 파일. Jekyll은 Markdown과 템플릿 등을 HTML로 만드는 도구다. 여기서는 완성된 HTML을 그대로 게시하므로 이 파일을 루트에 0바이트로 유지한다. |
 | [client/index.html](client/index.html) | 로컬 React 앱을 시작하는 Vite 파일. 소개 페이지를 수정할 때는 루트의 `index.html`을 편집한다. |
 

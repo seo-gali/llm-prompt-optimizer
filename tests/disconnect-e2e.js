@@ -42,12 +42,12 @@ export async function checkDisconnect(browser, createApp, config, model) {
       const page = await context.newPage();
       await page.goto(origin);
       await page.locator('#student-model').selectOption(model);
-      await page.locator('#initial-prompt').fill('간단히 답하세요.');
+      await page.locator('#prompt').fill('간단히 답하세요.');
       return page;
     }
     async function edit(page) {
       await button(page, 'Student 실행');
-      await button(page, '개선 요청');
+      await button(page, '프롬프트 수정');
       await page.locator('#feedback').fill('더 짧게 답하세요.');
     }
     const cancelled = [];
@@ -78,7 +78,7 @@ export async function checkDisconnect(browser, createApp, config, model) {
     await other.reload();
     await reloaded;
     await other.locator('#student-model').selectOption(model);
-    await other.locator('#initial-prompt').fill('간단히 답하세요.');
+    await other.locator('#prompt').fill('간단히 답하세요.');
     await disconnect(await open(), '/api/tags', '모델 새로고침');
     await disconnect(await open(), '/api/show', '모델 새로고침');
     await disconnect(await open(), '/api/chat', 'Student 실행');
@@ -89,8 +89,8 @@ export async function checkDisconnect(browser, createApp, config, model) {
     await disconnect(page, '/v1/responses', 'Teacher에 수정 요청');
     await button(other, 'Teacher에 수정 요청');
     // 수정 칸은 늘 있으므로 수정안이 채워질 때까지 대기
-    await other.waitForFunction(() => document.querySelector('#revised-prompt')?.value === '다시 요청한 결과');
-    assert.equal(await other.locator('#revised-prompt').inputValue(), '다시 요청한 결과');
+    await other.waitForFunction(() => document.querySelector('#prompt')?.value === '다시 요청한 결과');
+    assert.equal(await other.locator('#prompt').inputValue(), '다시 요청한 결과');
     assert.equal(calls.filter(path => path === '/v1/responses').length, 2);
     await other.close();
     const connected = tracking();

@@ -14,13 +14,12 @@ export async function checkGuide(browser, file) {
     await page.keyboard.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'top', '소개 페이지 본문 바로가기');
     const images = new Set();
+    await page.locator('#step-1').focus();
     for (let i = 0; i < 4; i++) {
-      if (i === 0 || i === 2) {
-        await page.locator('.flow a').nth(i).focus();
-        await page.keyboard.press('Enter');
-      } else {
+      if (i) {
         await page.keyboard.press('Tab');
-        await page.keyboard.press('Space');
+        await page.keyboard.press(i === 2 ? 'Enter' : 'Space');
+        assert.equal(await page.evaluate(() => location.hash), '#step-' + (i + 1), '펼친 단계의 주소');
       }
       const active = page.locator('.step button:focus[aria-expanded=true]');
       assert.equal(await active.getAttribute('data-step'), String(i + 1));
@@ -33,11 +32,14 @@ export async function checkGuide(browser, file) {
     assert.equal(images.size, 4);
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
-    await page.getByRole('dialog', { name: '두 답변 비교와 저장' }).waitFor();
+    await page.getByRole('dialog', { name: '결과 비교와 확정' }).waitFor();
     await page.waitForFunction(() => [...document.images].every(el => el.alt && el.naturalWidth));
     assert.equal(await page.locator('dialog img').getAttribute('alt'), await page.locator('#screen').getAttribute('alt'));
     await page.keyboard.press('Escape');
     await page.locator('.preview:focus').waitFor();
+    await page.goto('about:blank');
+    await page.goto(pathToFileURL(file).href + '#step-3');
+    await page.locator('#step-3[aria-expanded=true]').waitFor();
     const widths = [320, 375, 768, 1440];
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });
@@ -71,6 +73,7 @@ export async function checkGuide(browser, file) {
         if (target.hash && target.pathname.endsWith(name)) assert(await page.evaluate(id => !!document.getElementById(id), target.hash.slice(1)), name + ' 앵커 ' + link);
       }
       assert((await page.title()).includes('LLM Prompt Optimizer'));
+      assert(await page.evaluate(async () => [...await document.fonts.ready].some(font => font.family.includes('Pretendard') && font.status === 'loaded')), name + ' Pretendard 글꼴 로드');
       assert(await page.locator('meta[name=description]').getAttribute('content'));
       assert((await page.locator('footer').innerText()).includes(String(new Date().getFullYear())), name + ' 저작권 연도');
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name + ' 모바일 가로 넘침');
@@ -80,7 +83,7 @@ export async function checkGuide(browser, file) {
       assert(await page.evaluate(() => document.images[0].naturalWidth > 0), image);
     }
     assert.deepEqual(errors, []);
-    return { result: 'PASS', widths, checks: ['본문 바로가기', '4단계 키보드 탐색과 이미지 대체 텍스트', '확대 창 이름과 Escape 포커스 복귀', 'CSS 200% 확대', '모바일 메뉴', '로컬 링크와 앵커, 제목, 설명, 저작권, 404'] };
+    return { result: 'PASS', widths, checks: ['본문 바로가기', '4단계 키보드 탐색과 이미지 대체 텍스트', '주소로 단계 복원', '확대 창 이름과 Escape 포커스 복귀', 'CSS 200% 확대', '모바일 메뉴', '로컬 링크와 앵커, 제목, 설명, 저작권, 404'] };
   } finally {
     await page.close();
   }

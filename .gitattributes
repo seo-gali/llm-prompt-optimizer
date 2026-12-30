@@ -1,2 +1,4 @@
 /pnpm-lock.yaml text eol=lf
 /pnpm-workspace.yaml text eol=lf
+*.woff2 binary
+/client/public/fonts/Pretendard-LICENSE.txt -text

@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 import { isDeepStrictEqual, parseEnv } from 'node:util';
 import { dependencyFiles, hashFile, installedRecord, modelDirectory, modelFiles, recordedModels, verifyDependencies, verifyModelFiles } from '../server/src/resource-integrity.ts';
 import { checkBrowser } from './browser.mjs';
+import { verifyFont } from './font.mjs';
 
 const record = JSON.parse(await readFile('resource-hashes.json', 'utf8'));
 const { browser, pnpm } = record.tooling;
@@ -96,6 +97,7 @@ try {
     failure('해시 기록 형식 또는 운영체제/아키텍처 불일치');
   }
   await check('pnpm ' + pnpm.version + ' ' + pnpm.source, () => verifyFile(pnpm.path, pnpm.sha256));
+  await check('글꼴', verifyFont);
   console.log('Chrome', browser.version, browser.source);
   await checkBrowser(browser, failure);
   if (process.argv[2] === 'diff') await inspectResources();

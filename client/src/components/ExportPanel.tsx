@@ -3,6 +3,7 @@ import Icon from './Icon';
 type Props = {
   prompt: string;
   busy: boolean;
+  primary: boolean;
   saveDraft: boolean;
   storageError: string;
   onSaveDraft: (enabled: boolean) => void;
@@ -27,16 +28,13 @@ export default function ExportPanel(props: Props) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     props.onNotice('프롬프트를 TXT로 다운로드했습니다.');
   }
-  return <section className="export-panel" aria-label="현재 프롬프트 내보내기">
-    <div>
-      <h2 id="storage-title" tabIndex={-1}>프롬프트 보관</h2>
-      <label className="draft-option"><input type="checkbox" checked={props.saveDraft} onChange={e => props.onSaveDraft(e.target.checked)} aria-describedby="save-note" />이 브라우저에 임시 저장</label>
-      <p id="save-note" className="hint">새 작업을 시작하거나 해제하면 지워집니다. 공용 PC에서는 꺼 주세요.</p>
-      {props.storageError && <p role="alert" className="error-inline">{props.storageError}</p>}
-    </div>
+  return <div className="panel-part export">
+    <label className="draft-option"><input type="checkbox" checked={props.saveDraft} onChange={e => props.onSaveDraft(e.target.checked)} aria-describedby={props.saveDraft ? 'save-note' : undefined} />이 브라우저에 임시 저장</label>
     <div className="actions">
-      <button id="copy-prompt" className="secondary" disabled={disabled} onClick={() => void copy()}><Icon name="copy" />프롬프트 복사</button>
       <button id="download" className="secondary" disabled={disabled} onClick={download}><Icon name="download" />TXT 다운로드</button>
+      <button id="copy-prompt" className={props.primary ? undefined : 'secondary'} disabled={disabled} onClick={() => void copy()}><Icon name="copy" />프롬프트 복사</button>
     </div>
-  </section>;
+    {props.saveDraft && <p id="save-note" className="hint">새 작업을 시작하면 지워집니다. 공용 PC에서는 꺼 주세요.</p>}
+    {props.storageError && <p role="alert" className="error-inline">{props.storageError}</p>}
+  </div>;
 }

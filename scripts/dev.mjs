@@ -1,8 +1,10 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { verifyDependencies } from '../server/src/resource-integrity.ts';
+import { verifyFont } from './font.mjs';
 
 await verifyDependencies();
+await verifyFont();
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const commands = {

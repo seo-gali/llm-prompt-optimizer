@@ -21,7 +21,7 @@ const chatChunk = z.object({
 
 // Ollama NDJSON 수신. 완료된 답변만 앱에 전달.
 async function readAnswer(response: Response, refresh: () => void, report?: ProgressHandler) {
-  const invalid = () => new ApiError(502, 'UPSTREAM_ERROR', 'Ollama 답변이 비어 있거나 끝까지 도착하지 않았습니다.');
+  const invalid = () => new ApiError(502, 'UPSTREAM_ERROR', 'Ollama 결과가 비어 있거나 끝까지 도착하지 않았습니다.');
   if (!response.body) throw invalid();
   const decoder = new TextDecoder('utf-8', { fatal: true });
   let pending = '';
@@ -39,7 +39,7 @@ async function readAnswer(response: Response, refresh: () => void, report?: Prog
     const { content, thinking } = part.data.message;
     if (content || thinking) refresh();
     output += content;
-    if (output.length > maxOutput) throw new ApiError(502, 'UPSTREAM_ERROR', 'Ollama 답변이 너무 깁니다. 더 짧은 답변을 요청해 주세요.');
+    if (output.length > maxOutput) throw new ApiError(502, 'UPSTREAM_ERROR', '결과가 너무 깁니다. 더 짧은 결과를 요청해 주세요.');
     if (report && content) {
       characters += Array.from(content).length;
       const now = performance.now();
@@ -101,7 +101,7 @@ export function createOllamaClient(
       cancel?.throwIfAborted();
       if (error instanceof ApiError) throw error;
       if (watchdog.signal.aborted || (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name))) {
-        const reason = chat ? 'Ollama에서 답변 생성이 진행되지 않았습니다.' : 'Ollama가 모델 조회에 응답하지 않았습니다.';
+        const reason = chat ? 'Ollama에서 결과 생성이 진행되지 않았습니다.' : 'Ollama가 모델 조회에 응답하지 않았습니다.';
         throw new ApiError(504, 'UPSTREAM_TIMEOUT', `${Math.ceil(wait / 1000)}초 동안 ${reason} Ollama 상태를 확인한 뒤 다시 실행해 주세요.`);
       }
       if (error instanceof SyntaxError) {
