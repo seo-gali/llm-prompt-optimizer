@@ -141,7 +141,7 @@ export default function App() {
     try {
       await navigator.clipboard.writeText(revisionText({ model: current.model, prompt, studentOutput: current.output, feedback }));
       setError('');
-      setNotice('요청문을 복사했습니다. ChatGPT에 붙여넣어 주세요.');
+      setNotice('요청문을 복사했습니다. 사용하는 AI에 붙여넣어 주세요.');
     } catch { showError('클립보드 접근이 거부되었습니다. 브라우저에서 클립보드 권한을 허용한 뒤 다시 시도해 주세요.', 'feedback'); }
   }
 

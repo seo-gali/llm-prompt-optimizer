@@ -96,7 +96,8 @@ export async function revisePrompt(input: Revision, signal?: AbortSignal) {
     typeof data.teacherModel !== 'string' || !data.teacherModel.trim()) invalidResponse();
   return data;
 }
-// 키가 없을 때 사용자가 ChatGPT에 직접 붙여넣는 글. API 요청과 같은 지침과 데이터
+// 키가 없을 때 사용자가 쓰는 AI에 직접 붙여넣는 글. API 요청과 같은 지침과 데이터
 export function revisionText(input: Revision) {
-  return `${teacherInstructions}\n\n${JSON.stringify(input, null, 2)}`;
+  // 채팅 화면의 목록을 복사하면 번호가 사라져 코드 블록으로 받음
+  return `${teacherInstructions}\n수정된 프롬프트는 복사할 때 번호와 줄바꿈이 빠지지 않도록 코드 블록 하나에 넣어 주세요.\n\n${JSON.stringify(input, null, 2)}`;
 }

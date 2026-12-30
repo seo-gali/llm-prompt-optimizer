@@ -284,7 +284,7 @@ export async function runBrowserE2E(page, origin) {
     // 초기화는 확인창이 닫힌 뒤에 실행
     await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === null);
     assert(await savedPrompt() === null && !await save.isChecked(), '새 작업에서 편집본 삭제');
-    // OpenAI 키가 없으면 ChatGPT에 붙여넣을 요청문을 복사하고, 받은 프롬프트로 재실행
+    // OpenAI 키가 없으면 사용하는 AI에 붙여넣을 요청문을 복사하고, 받은 프롬프트로 재실행
     teacherReady = false;
     output = '키 없이 실행한 결과';
     const teacherBefore = calls.teacher.length;
@@ -293,22 +293,23 @@ export async function runBrowserE2E(page, origin) {
     await page.locator('#prompt').fill('메모를 요약하세요.');
     await page.getByRole('button', { name: '하위 모델 실행', exact: true }).click();
     await page.getByRole('button', { name: '프롬프트 수정', exact: true }).click();
-    await expectPrimary('ChatGPT용 요청문 복사');
+    await expectPrimary('요청문 복사');
     assert(await page.getByRole('button', { name: '상위 모델에 수정 요청' }).count() === 0, '키가 없을 때 API 요청 버튼 없음');
     await page.locator('#feedback').fill('기한을 "따로" 적어 주세요.');
-    await page.getByRole('button', { name: 'ChatGPT용 요청문 복사' }).click();
+    await page.getByRole('button', { name: '요청문 복사' }).click();
     await page.getByRole('status').filter({ hasText: '요청문을 복사했습니다.' }).waitFor();
     const request = await page.evaluate(() => navigator.clipboard.readText());
     assert(request.includes('수정된 프롬프트 본문만 반환하세요.'), '요청문의 지침');
+    assert(request.includes('코드 블록 하나에 넣어 주세요.'), '번호가 빠지지 않게 코드 블록 요청');
     assert(JSON.stringify(JSON.parse(request.slice(request.indexOf('{')))) === JSON.stringify({ model: modelIds[0], prompt: '메모를 요약하세요.', studentOutput: output, feedback: '기한을 "따로" 적어 주세요.' }), '요청문의 데이터');
     await page.setViewportSize({ width: 320, height: 800 });
     await expectButtons();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '요청문 복사 화면 가로 넘침');
-    await page.locator('#prompt').fill('ChatGPT가 고친 프롬프트');
+    await page.locator('#prompt').fill('다른 AI가 고친 프롬프트');
     await expectPrimary('하위 모델 재실행');
     await page.getByRole('button', { name: '하위 모델 재실행' }).click();
     await page.getByRole('article', { name: '재실행 결과', exact: true }).waitFor();
-    assert(calls.student.at(-1).prompt === 'ChatGPT가 고친 프롬프트' && calls.teacher.length === teacherBefore, '붙여넣은 프롬프트 재실행, Teacher 미호출');
+    assert(calls.student.at(-1).prompt === '다른 AI가 고친 프롬프트' && calls.teacher.length === teacherBefore, '붙여넣은 프롬프트 재실행, Teacher 미호출');
     await page.getByRole('button', { name: '새 작업', exact: true }).click();
     await page.getByRole('button', { name: '지우고 새 작업' }).click();
     await page.getByRole('article').first().waitFor({ state: 'detached' });
@@ -346,7 +347,7 @@ export async function runBrowserE2E(page, origin) {
     return { result: 'PASS', mode: '모델 조회·Student·Teacher 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: [
       '본문 바로가기, 키보드 포커스 순서와 테두리, 접근성 트리 입력 이름', '입력 검증, 오류 복구, 임시 저장 선택과 복원 및 삭제',
       '작업 카드 4단계와 밝은/어두운 테마, 중지/실패 상태', '경과 시간과 중지 후 입력 보존', '기존/신규 모델 최초 실행 및 만족 Teacher 0회',
-      '명시적 수정/중복 차단', '수정안에 따른 주요 버튼 전환', '키 없을 때 ChatGPT용 요청문 복사와 재실행', '편집/복사/UTF-8 TXT', 'Teacher 429 및 Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음', '제목/설명/파비콘/저작권/문서 내 링크', '확정 프롬프트 내보내기, 로고, 404', '화면마다 채워진 버튼 하나, 1280x720 첫 화면의 주요 동작과 버튼 높이 통일',
+      '명시적 수정/중복 차단', '수정안에 따른 주요 버튼 전환', '키 없을 때 요청문 복사와 재실행', '편집/복사/UTF-8 TXT', 'Teacher 429 및 Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음', '제목/설명/파비콘/저작권/문서 내 링크', '확정 프롬프트 내보내기, 로고, 404', '화면마다 채워진 버튼 하나, 1280x720 첫 화면의 주요 동작과 버튼 높이 통일',
     ] };
   } finally {
     await page.unroute(`${origin}/api/**`, handler);
