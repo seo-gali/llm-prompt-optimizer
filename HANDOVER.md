@@ -1,64 +1,72 @@
-# 인수인계: 전면 정비 작업 (다른 AI용)
+# 인수인계 (코드를 이어받는 AI용)
 
-작성 2026-12-29. 브랜치 `compute-wins/dependency-io`. 변경은 같은 브랜치에 커밋.
+갱신 2026-12-30. 브랜치는 `main` 하나다. 최신 커밋과 push 여부는 `git status --short --branch`와 `git log -5`로 확인한다.
 
-## 1. 요청 요약
+ChatGPT 대화로 프롬프트를 개선할 때는 [CHATGPT-HANDOFF.md](CHATGPT-HANDOFF.md)를 쓴다.
 
-- 불필요 코드·의존성·과도한 설계 제거, 모듈 응집도↑ 결합도↓, 기존 코드 재사용
-- 누수·동시성 점검, 부하·예외 E2E, 재현한 버그 수정, 퇴행 0건
-- UI/UX 전면 재설계 (가로 스크롤 제거, 링크·버튼 점검, 모바일 메뉴, 파비콘, 제목, 메타 설명, 푸터, 404, 저작권 연도, 이미지 압축, 성공·오류 메시지, 플레이스홀더·미사용 메뉴 제거, 로고·전화번호·이메일 클릭)
-- 1차 정비 뒤 최대 2회 반복 개선. 2회 연속 성과가 없으면 최적 버전 유지
-- 같은 조건의 성능 비교표와 UI 전후 이미지 제출. 데이터 조작 금지
-- 전화번호·이메일은 페이지에 없으므로 만들지 않음
+## 1. 먼저 읽을 것
 
-## 2. 지켜야 할 규칙
+`AGENTS.md`와 사용자 전역 지침이 기준이다. 자주 걸리는 규칙만 옮긴다.
 
-`AGENTS.md`와 사용자 전역 지침을 먼저 읽는다. 핵심: 한국어 응답, pnpm만 사용(`node scripts/pnpm.mjs`), 신규 테스트는 E2E만, 같은 검증은 최대 3번, 해시 기록 자동 덮어쓰기 금지, OpenAI 실호출 금지, 스크린샷 확인은 `screen-check` 에이전트에 위임, 배포·push는 요청받은 때만.
+- 한국어로 답한다. 패키지는 `node scripts/pnpm.mjs`로만 다룬다.
+- 새 테스트는 E2E로만 쓴다. 같은 검증은 최대 3번 돌리고, 더 필요하면 승인을 받는다.
+- 해시 기록을 통과용으로 덮어쓰지 않는다. OpenAI 유료 호출을 자동화하지 않는다.
+- 스크린샷 확인은 `screen-check` 에이전트에 맡긴다.
+- 커밋, push, 배포는 요청받은 때만 한다. **PR은 만들지도 제안하지도 않는다.** `main`에 push하면 공개 소개 페이지도 바뀐다.
 
-## 3. 실행 방법 (PowerShell)
+## 2. 현재 구조
+
+| 위치 | 역할 |
+|---|---|
+| `client/src/App.tsx` | 프롬프트, 결과, 평가 상태와 실행 흐름. 프롬프트 상태는 하나 |
+| `client/src/components/PromptPanel.tsx` | 프롬프트 입력, 모델 선택, 실행과 재실행. `new`, `locked`, `edit` 세 상태 |
+| `client/src/components/TeacherRequest.tsx` | Teacher에 보낼 수정 내용과 전송·비용 안내, 중지 |
+| `client/src/components/ResultComparison.tsx`, `StudentRunCard.tsx` | 직전·재실행 결과 비교, 진행 4단계 |
+| `client/src/components/ExportPanel.tsx`, `ConfirmNewTask.tsx`, `WorkspaceHeader.tsx` | 복사·TXT·임시 저장, 새 작업 확인창, 작업 단계 표시 |
+| `client/src/hooks/` | 임시 저장, 모델 목록, Student 실행 |
+| `client/src/styles.css` | 색, 간격, 모서리 토큰과 앱 전체 스타일 |
+| `client/public/fonts/` | Pretendard와 라이선스. 앱과 소개 페이지가 함께 사용 |
+| `server/src/app.ts`, `local-server.ts` | API, 정적 화면과 창 연결 추적 |
+| `server/src/services/` | Ollama와 OpenAI 연동 |
+| `server/src/resource-integrity.ts`, `resource-hashes.json` | 의존성·모델 해시 검증과 기준 기록 |
+| `index.html`, `404.html`, `assets/` | GitHub Pages 소개 페이지 |
+
+## 3. 화면에서 지키는 것
+
+- 화면마다 채워진 버튼은 하나다. 1280×720 첫 화면 안에 보여야 하며 `tests/browser-e2e.js`가 검사한다.
+- 주황은 프롬프트와 동작, 초록은 결과와 완료에 쓴다. 밝은 주황 위에는 짙은 갈색 글자를 쓴다. 흰 글자는 대비가 모자란다.
+- 버튼 높이는 44px로 같다. 라벨이 두 줄로 꺾이면 E2E가 실패한다.
+- 입력 오류는 글자 수 자리에 표시한다. 포커스가 빠질 때 문구가 끼어들면 버튼이 밀려 클릭이 사라진다.
+- 용어는 "결과"와 "수정"으로 맞춘다. "답변"이나 "개선 요청"을 새로 쓰지 않는다. `docs/plan.md`에는 예전 표현이 남아 있다.
+- OpenAI 키가 없어도 프롬프트를 직접 고쳐 재실행할 수 있다. `docs/plan.md`에 없는 흐름이며 사용자 QA 뒤에 더했다.
+
+## 4. 실행과 검증
 
 ```powershell
 Set-Location D:\01_Programming\04_AI\02_LLM\LLM-Prompt-Optimizer
-node scripts/pnpm.mjs run verify:all                                   # 서버 테스트 + 빌드 + E2E
-node .release-verification/overhaul/capture-guide.run.mjs              # 안내 이미지 재촬영 (빌드 후)
-node .release-verification/overhaul/compare.mjs                        # 서버 전후 비교
-node .release-verification/compute-ff651c45/visual/audit.mjs before run-OAggB7 bench-only  # UI 성능 (변경 전)
+node scripts/pnpm.mjs run env:check
+node scripts/pnpm.mjs run verify:all
+node scripts/pnpm.mjs run verify:all --student qwen2.5-coder:7b   # 실제 추론 포함
 ```
 
-검증 결과는 `.release-verification/run-*/report.json`.
+마지막 전체 통과는 2026-12-30의 `.release-verification/run-Y3rrbG/report.json`이다. 서버 테스트 19건, 빌드, HTTP, 느린 응답, 부하, 모델 검증, 브라우저, 연결 해제, 소개 페이지, `qwen2.5-coder:7b` 실추론이 들어 있다. 이후 코드가 바뀌었으면 다시 돌린다.
 
-## 4. 기준선 (변경 전)
+- `artifacts/`가 추적되지 않은 채 있으면 `git:check`가 스크린샷을 수동 검토하라며 멈춘다.
+- 설치하지 않은 `qwen3.5:4b`와 `granite4.2:3b`가 공통 해시 기록에 있어 `resources:verify`는 실패한다. 문서화된 동작이다.
+- 브라우저 E2E 끝에서 창 연결 응답을 기다리는 코드를 지우지 않는다. 없으면 `Route is already handled` 오류가 가끔 난다.
 
-- 커밋 `aef2778`, `verify:all` 통과: `.release-verification/run-5nFtBI`
-- 변경 전 빌드: `.release-verification/overhaul/before/`
-- 변경 전 화면·UI 성능: `.release-verification/compute-ff651c45/visual/before/evidence-1798493564057/`
-- `.release-verification/`은 Git 제외 폴더. 지우면 기준선이 사라진다.
+## 5. 최근에 바뀐 것
 
-## 5. 지금까지 바꾼 것
-
-- 앱: `App.tsx`를 `hooks/`(useDraft, useModels, useStudentRun)와 `ExportPanel`, `WorkspaceHeader`, `Icon`으로 분리. 화면 재설계, `favicon.svg`, `404.html`
-- 서버: 정적 화면·창 추적·404를 `local-server.ts`로 이동, 모델 기능 조회 동시 8개, 답변 1,048,576자 상한, 깨진 UTF-8은 502, 본문 상한 256KB
-- 스크립트: `pnpm.mjs`가 Windows의 `System32\tar.exe`를 지정
-- 소개 페이지: `index.html` 재설계, `404.html`, 안내 이미지 PNG → WebP 재촬영
-- 테스트: `tests/load-e2e.js` 추가, `browser-e2e.js`·`guide-e2e.js` 보강
-
-## 6. 재현해서 고친 결함
-
-| 결함 | 재현 |
+| 커밋 | 내용 |
 |---|---|
-| 수정안을 실행하지 않고 「결과 확정」하면 확정 결과와 다른 프롬프트가 복사됨 | 실행 → 개선 요청 → 수정 요청 → 결과 확정 → 복사 |
-| Ollama의 깨진 UTF-8이 연결 실패(503)로 표시됨 | `compare.mjs`의 `invalidUtf8` |
-| 끝없는 답변이 메모리에 제한 없이 쌓임 | `compare.mjs`의 `oversizedAnswer` |
-| 길이 제한 안의 입력이 본문 128KB 제한에 걸림 | `compare.mjs`의 `escapedMaxInput` |
-| Git Bash에서 설치 진입점이 GNU tar를 잡아 실패 | Git Bash에서 `node scripts/pnpm.mjs run build` |
+| `f6f91cc` | 입력란 통합, 평가 버튼을 결과 아래로 이동, 주황·초록 색상, Pretendard |
+| `9e2180d` | 처음 사용자 QA에서 찾은 문제 수정, 사본 레이어가 붙은 로컬 manifest 허용 (`AGENTS.md` 5절) |
+| `b9d2390`, `97acde1` | 모델 digest 사전 확인, 해시 기록 파싱 재사용 |
+| `4830267` | 전면 정비. 서버 상한과 오류 처리, 훅 분리, 부하 E2E |
 
-## 7. 결과와 남은 일
+## 6. 전면 정비 때 잰 성능
 
-- 최종 `verify:all` 통과: `.release-verification/run-F4id9l` (앞선 3회 실패 뒤 사용자 승인으로 1회 추가)
-- 반복 개선: 2차(실행 진행 상태를 외부 저장소로 분리) 채택, 3차(CSS contain)는 개선 없어 되돌림. 반복 한도 도달
-- 성능 원본: `.release-verification/overhaul/server-compare.json`, `.release-verification/compute-ff651c45/visual/{before,iter1,after,iter2,iter3}/evidence-*/report.json` (`visual/bench.mjs`)
-- 화면 비교: `.release-verification/overhaul/compare/`
-- 남은 일: PR 생성과 병합은 요청 시
+`aef2778`과 `4830267`을 비교한 값이다. **`f6f91cc`의 화면 개편 뒤에는 다시 재지 않았다.**
 
 | 항목 | 변경 전 | 변경 후 |
 |---|---|---|
@@ -70,11 +78,13 @@ node .release-verification/compute-ff651c45/visual/audit.mjs before run-OAggB7 b
 | UI 시나리오 작업 시간 | 459.1ms | 381.9ms |
 | GC 후 힙 | 3.88MiB | 3.98MiB |
 | DOM 노드 | 327 | 374 |
-| JS / CSS | 239,003 / 9,290B | 241,990 / 12,772B |
-| 안내 이미지 4장 (다시 촬영해 내용과 크기가 다름) | 264,772B | 78,716B |
 
-## 8. 로그·캐시 조사 방법 (읽기 전용)
+측정 원본과 스크립트는 2026-12-30에 사용자 요청으로 지워 이 표만 남아 있다. 다시 비교하려면 두 커밋을 새로 재야 한다.
 
-대상: `%LOCALAPPDATA%\Temp\claude`, `%USERPROFILE%\.codex`, `%USERPROFILE%\.claude`, `%LOCALAPPDATA%\Ollama`, `%LOCALAPPDATA%\ms-playwright`, 프로젝트의 `.release-verification`·`.release-tools`·`.playwright-mcp`·`.vite`·`logs`. 링크 폴더는 따라가지 않고 파일 크기만 합산한다. 삭제·이동·변경은 하지 않는다.
+## 7. 남은 일
 
-조사 결과는 Git에서 제외한 `docs/log-cache-survey.md`에 있다.
+- OpenAI Teacher 실호출은 한 번도 확인하지 않았다. `.env`의 키와 비용 승인이 필요하다.
+- 스크린리더 청취, Chrome 외 브라우저, 실제 휴대전화는 확인하지 않았다.
+- 휴대전화 폭에서 결과가 길면 평가 버튼이 첫 화면 아래에 있다. 하단 고정 여부는 사용자 결정이 필요하다.
+- 어두운 테마의 소개 페이지에 밝은 테마 예시 화면이 나온다.
+- 처음 사용자 QA의 결과와 일부러 남긴 항목은 Git에 없는 `artifacts/qa-first-user-20261229/`에 있다.

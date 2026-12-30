@@ -108,7 +108,7 @@
 | 파일 | 역할 |
 |---|---|
 | [index.html](index.html) | 저장소 루트에 있는 소개 페이지의 시작 파일. HTML, 스타일, 화면 전환 코드가 들어 있다. |
-| [assets/](assets/) | 소개 그림과 단계별 화면 이미지. 프로젝트 주소 아래에서도 열리도록 `assets/optimizer.svg`처럼 상대 경로를 쓴다. |
+| [assets/](assets/) | 파비콘과 단계별 화면 이미지. 프로젝트 주소 아래에서도 열리도록 `assets/prompt-input.webp`처럼 상대 경로를 쓴다. |
 | [client/public/fonts/](client/public/fonts/) | 로컬 앱과 소개 페이지가 함께 쓰는 Pretendard 글꼴과 라이선스. 옮기면 `index.html`과 두 `404.html`의 경로도 고친다. |
 | [.nojekyll](.nojekyll) | GitHub Pages에 Jekyll 변환을 건너뛰도록 알리는 빈 파일. Jekyll은 Markdown과 템플릿 등을 HTML로 만드는 도구다. 여기서는 완성된 HTML을 그대로 게시하므로 이 파일을 루트에 0바이트로 유지한다. |
 | [client/index.html](client/index.html) | 로컬 React 앱을 시작하는 Vite 파일. 소개 페이지를 수정할 때는 루트의 `index.html`을 편집한다. |
