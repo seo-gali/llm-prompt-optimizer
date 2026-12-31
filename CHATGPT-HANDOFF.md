@@ -1,6 +1,6 @@
 # LLM Prompt Optimizer — ChatGPT 작업 인수인계
 
-작성 2026-12-18, 갱신 2026-12-30 (한국 시간). 코드를 고칠 AI에게는 [HANDOVER.md](HANDOVER.md)를 전달한다.
+작성 2026-12-18, 갱신 2026-12-31 (한국 시간). 코드를 고칠 AI에게는 [HANDOVER.md](HANDOVER.md)를 전달한다.
 
 ## 1. ChatGPT에게 전달할 요청
 
@@ -69,7 +69,7 @@ API는 `GET /api/models`, `POST /api/student/run` 두 가지이며 세부 필드
 | 전체 검증 (2026-12-31) | PASS. 서버 테스트 15건, 빌드, 부하, 모델 검증, 브라우저·연결 해제·소개 페이지 E2E |
 | 실제 Student 추론 (2026-12-31) | `qwen2.5-coder:7b` 성공. 짧은 응답 한 번을 확인한 것이며 품질 평가는 아님 |
 | 직접 수정 후 재실행 (2026-12-29) | 같은 실제 모델로 실행, 수정, 재실행, 확정까지 확인 |
-| `granite4.2:3b` | 2026-12-29 기준 이 PC에 설치되어 있지 않음. DevTrack 실험을 이어 가려면 설치가 필요 |
+| `granite4.2:3b` | 2026-12-31 기준 이 PC에 설치되어 있지 않음. DevTrack 실험을 이어 가려면 설치가 필요 |
 
 근거는 `.release-verification/run-HXeGTP/report.json`이다. Git에 없는 로컬 파일이며, 12월 초 검증 기록은 정리하면서 지웠다.
 
@@ -77,7 +77,7 @@ DevTrack 관련 이전 실험에서 실제 Granite 텍스트 응답과 수정 �
 
 ## 5. 변경하거나 검증할 때 지켜야 할 제약
 
-- 현재 사용자 지시와 `AGENTS.md`, `docs/plan.md`, `docs/instructions/001-implementation.md`를 확인한다. 기획 문서의 초기 상태 문구보다 실제 코드 및 실행 증거를 기준으로 현황을 판단한다.
+- 현재 사용자 지시와 `AGENTS.md`, `docs/plan.md`, `docs/instructions/001-implementation.md`를 확인한다. 문서와 실제 코드가 다르면 코드와 실행 증거를 기준으로 현황을 판단한다.
 - Student 최초 실행 및 만족 종료에는 Teacher가 필요 없다. 프롬프트를 수정한 뒤에는 사용자 확인을 거쳐 동일 Student로 재실행한다. 사용자가 직접 품질을 평가한다.
 - 요청문에는 현재 프롬프트, 모델 ID, 직전 결과, 사용자가 적은 아쉬운 점만 넣는다. 고정 지침과 사용자 입력은 분리한다.
 - ChatGPT에 키, 자격 증명, 민감한 원문 또는 관련 없는 프로젝트 데이터를 전달하지 않는다. Ollama URL은 서버의 루프백 설정을 사용한다.
@@ -148,11 +148,11 @@ ChatGPT 수정 프롬프트:
 ChatGPT에 파일을 함께 넘길 수 있다면 우선 아래 문서와 필요한 검증 기록만 공유한다. 소스 수정이 필요해지면 관련 파일을 추가로 제공한다.
 
 - `AGENTS.md` — 실행 정책, 리소스 해시, 검증 순서.
-- `docs/plan.md` — 통합 기획, API 계약, 완료 기준. 일부 화면 용어는 예전 표현.
+- `docs/plan.md` — 통합 기획, API 계약, 완료 기준.
 - `docs/instructions/001-implementation.md` — 구현·검증 지시서.
 - `README.md` — 실행 방법과 화면 사용법.
 - `HANDOVER.md` — 현재 코드 구조, 화면 규칙, 남은 일.
 - `docs/reference/local-models.md` — 모델과 기존 실험 결과.
-- `docs/architecture-map.html` — 12월 초에 만든 아키텍처 지도. 이후 변경은 반영되지 않음.
+- `docs/project-overview.md` — 한 장짜리 프로젝트 개요.
 
 ChatGPT가 내 PC에 연결된 실행 도구를 이용할 수 없다면, 이 문서로 맥락을 공유하고 PowerShell 및 브라우저의 실제 결과를 단계별로 전달한다. 다음 진행 상황은 실제 Student 실행, 사용자 평가, 동일 모델 재실행, 비교 또는 에이전트 작업 증거를 기준으로 기록한다.
