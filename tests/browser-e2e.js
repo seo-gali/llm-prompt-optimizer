@@ -1,13 +1,10 @@
 export async function runBrowserE2E(page, origin) {
   const assert = (condition, message) => { if (!condition) throw new Error(message); };
   const modelIds = ['qwen3.5:4b', 'qwen2.5-coder:7b', 'granite4.2:3b', 'team/custom-model:latest'];
-  const calls = { student: [], teacher: [] };
+  const calls = { student: [] };
   let studentError = null;
-  let teacherError = null;
-  let teacherDelay = 80;
   let modelError = null;
   let available = true;
-  let teacherReady = true;
   let heldRequest;
   let output = '첫 번째 응답: 사용자가 평가할 실제 텍스트';
   const errors = [];
@@ -31,7 +28,6 @@ export async function runBrowserE2E(page, origin) {
       ({ name: el.textContent, visible: el.getBoundingClientRect().bottom + scrollY <= innerHeight })));
     assert(found.length === 1 && found[0].name === name && found[0].visible, `주요 동작 ${name}: ${JSON.stringify(found)}`);
   };
-  const savedPrompt = () => page.evaluate(() => localStorage.getItem('prompt-optimizer.draft'));
   const onPageError = (error) => errors.push(error.message);
   page.on('pageerror', onPageError);
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin });
@@ -41,7 +37,7 @@ export async function runBrowserE2E(page, origin) {
     const body = route.request().method() === 'POST' ? route.request().postDataJSON() : null;
     let response;
     if (path === '/api/models') {
-      response = modelError ?? { models: modelIds.map((id) => ({ id, available })), teacherReady };
+      response = modelError ?? { models: modelIds.map((id) => ({ id, available })) };
     } else if (path === '/api/student/run') {
       calls.student.push(body);
       if (body.prompt === '느린 답변 중지') {
@@ -50,10 +46,6 @@ export async function runBrowserE2E(page, origin) {
       }
       await new Promise((resolve) => setTimeout(resolve, 80));
       response = studentError ?? { model: body.model, output };
-    } else if (path === '/api/prompts/revise') {
-      calls.teacher.push(body);
-      await new Promise((resolve) => setTimeout(resolve, teacherDelay));
-      response = teacherError ?? { revisedPrompt: 'Teacher 수정 초안', teacherModel: 'mock-teacher' };
     } else throw new Error(`예상하지 않은 API: ${path}`);
     await route.fulfill({ status: response.error ? response.status : 200, contentType: 'application/json', body: JSON.stringify(response) })
       // 화면에서 중지한 요청은 이미 끝난 상태
@@ -102,15 +94,6 @@ export async function runBrowserE2E(page, origin) {
     await page.locator('#prompt').fill('가');
     assert(await refreshTop() === invalidTop, '입력 오류 표시 시 버튼 위치 고정');
     await page.locator('#prompt').fill('느린 답변 중지');
-    const save = page.getByRole('checkbox', { name: '이 브라우저에 임시 저장' });
-    assert(!await save.isChecked() && await savedPrompt() === null, '초기 임시 저장 꺼짐');
-    await save.check();
-    await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === '느린 답변 중지');
-    await page.reload();
-    await page.waitForFunction(() => document.querySelector('#student-model')?.disabled === false);
-    assert(await page.locator('#prompt').inputValue() === '느린 답변 중지' && await save.isChecked(), '새로고침 후 복원');
-    await save.uncheck();
-    assert(await savedPrompt() === null && !calls.student.length && !calls.teacher.length, '해제 시 삭제 및 자동 실행 방지');
     await page.getByRole('button', { name: '하위 모델 실행', exact: true }).click();
     await page.getByRole('timer').filter({ hasText: /[1-9]\d*초 경과/ }).waitFor();
     const card = page.getByRole('region', { name: '하위 모델 작업 진행 상황' });
@@ -136,7 +119,7 @@ export async function runBrowserE2E(page, origin) {
     assert(await card.getAttribute('data-state') === 'stopped', '중지 위치 표시');
     await heldRequest.abort();
     assert(await page.locator('#prompt').inputValue() === '느린 답변 중지', '중지 후 최초 입력 유지');
-    assert(await page.getByRole('article').count() === 0 && calls.teacher.length === 0, '중지 후 결과와 Teacher 호출 없음');
+    assert(await page.getByRole('article').count() === 0, '중지 후 결과 없음');
     for (const model of modelIds) {
       await page.getByLabel('하위 모델', { exact: true }).selectOption(model);
       await page.locator('#prompt').fill('요청한 작업만 수행하세요.');
@@ -148,7 +131,6 @@ export async function runBrowserE2E(page, origin) {
       } else await page.getByRole('button', { name: '하위 모델 실행', exact: true }).click();
       await page.getByRole('article', { name: '현재 결과', exact: true }).waitFor();
       assert(calls.student.at(-1).model === model, '선택 Student 실행');
-      assert(calls.teacher.length === 0, '최초 실행 Teacher 0회');
       await expectFocus('#results-title');
       await expectPrimary('프롬프트 수정');
       await page.keyboard.press('Tab');
@@ -160,7 +142,6 @@ export async function runBrowserE2E(page, origin) {
       await page.keyboard.press('Enter');
       await expectFocus('#copy-prompt');
       await expectPrimary('프롬프트 복사');
-      assert(calls.teacher.length === 0, '만족 종료 Teacher 0회');
       await page.getByRole('status').filter({ hasText: '결과를 확정했습니다.' }).waitFor();
       // 확인 없이 지워지지 않음: Escape 로 취소 후 다시 확인
       await page.getByRole('button', { name: '새 작업', exact: true }).click();
@@ -183,63 +164,46 @@ export async function runBrowserE2E(page, origin) {
     assert(await page.getByLabel('하위 모델', { exact: true }).isDisabled(), '세션 Student 고정');
     await page.getByRole('button', { name: '프롬프트 수정', exact: true }).click();
     await expectFocus('#feedback');
-    await expectPrimary('상위 모델에 수정 요청');
-    assert(calls.teacher.length === 0, '수정 영역 열기만으로 Teacher 미호출');
-    // 직접 고치면 재실행이 주요 동작, 되돌리면 다시 상위 모델 요청
+    await expectPrimary('요청문 복사');
+    // 직접 고치면 재실행이 주요 동작, 되돌리면 다시 요청문 복사
     await page.locator('#prompt').fill('직접 고친 프롬프트');
     await expectPrimary('하위 모델 재실행');
     await page.locator('#prompt').fill('코드를 작성하세요.');
-    await expectPrimary('상위 모델에 수정 요청');
-    await page.getByLabel('결과에서 아쉬운 점 (선택)').fill('중지할 요청');
-    teacherDelay = 3000;
-    await page.getByRole('button', { name: '상위 모델에 수정 요청' }).click();
-    await page.getByRole('button', { name: '수정 요청 중지' }).click();
-    await page.getByRole('status').filter({ hasText: '수정 요청을 중지했습니다' }).waitFor();
-    await expectFocus('#feedback');
-    teacherDelay = 80;
-    calls.teacher.length = 0;
-    await page.getByLabel('결과에서 아쉬운 점 (선택)').fill('');
-    assert(await page.getByRole('button', { name: '상위 모델에 수정 요청' }).isEnabled(), '아쉬운 점 없이 요청 가능');
-    await page.getByLabel('결과에서 아쉬운 점 (선택)').fill('요청하지 않은 기능을 제거하세요.');
-    await page.getByRole('button', { name: '상위 모델에 수정 요청' }).evaluate((button) => { button.click(); button.click(); });
-    await page.locator('#prompt').waitFor();
-    await expectFocus('#prompt');
-    await page.getByRole('status').filter({ hasText: '상위 모델(mock-teacher)이 프롬프트를 고쳤습니다.' }).waitFor();
-    assert(await page.locator('#prompt').inputValue() === 'Teacher 수정 초안', '수정안 표시');
-    await expectPrimary('하위 모델 재실행');
-    assert(calls.teacher.length === 1, 'Teacher 중복 제출 차단');
-    assert(calls.student.length === beforeInitial + 1, 'Teacher 후 자동 Student 실행 없음');
-    assert(JSON.stringify(calls.teacher[0]) === JSON.stringify({ model: 'qwen2.5-coder:7b', prompt: '코드를 작성하세요.', studentOutput: output, feedback: '요청하지 않은 기능을 제거하세요.' }), 'Teacher 전송 필드');
-    const edited = '  편집한 한글 프롬프트\n요청한 코드만 작성하세요.  ';
-    await page.locator('#prompt').fill(edited);
-    await page.getByRole('button', { name: '프롬프트 복사' }).click();
-    await page.getByRole('status').filter({ hasText: '프롬프트를 복사했습니다.' }).waitFor();
-    const copied = await page.evaluate(() => navigator.clipboard.readText());
-    assert(copied.replace(/\r\n/g, '\n') === edited, '현재 편집 프롬프트 복사');
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: 'TXT 다운로드' }).click();
-    const download = await downloadPromise;
-    assert(download.suggestedFilename() === 'llm-prompt.txt', 'TXT 파일명');
-    const stream = await download.createReadStream();
-    const chunks = [];
-    for await (const chunk of stream) chunks.push(chunk);
-    assert(Buffer.concat(chunks).toString('utf8') === edited, 'UTF-8 다운로드 내용');
-    teacherError = { status: 429, error: { code: 'RATE_LIMITED', message: 'OpenAI Teacher 사용 한도' } };
-    await page.getByRole('button', { name: '상위 모델에 수정 요청' }).click();
-    await page.getByRole('alert').filter({ hasText: 'OpenAI Teacher' }).waitFor();
+    await expectPrimary('요청문 복사');
+    const request = async () => {
+      await page.getByRole('button', { name: '요청문 복사' }).click();
+      await page.getByRole('status').filter({ hasText: '요청문을 복사했습니다.' }).waitFor();
+      const text = await page.evaluate(() => navigator.clipboard.readText());
+      return { text, data: JSON.parse(text.slice(text.indexOf('{'))) };
+    };
+    const sent = { model: 'qwen2.5-coder:7b', prompt: '코드를 작성하세요.', studentOutput: output, feedback: '' };
+    assert(JSON.stringify((await request()).data) === JSON.stringify(sent), '아쉬운 점 없이 요청문 복사');
+    await page.getByLabel('결과에서 아쉬운 점 (선택)').fill('기능을 "하나"만 남기세요.');
+    const { text, data } = await request();
+    assert(JSON.stringify(data) === JSON.stringify({ ...sent, feedback: '기능을 "하나"만 남기세요.' }), '요청문의 데이터');
+    assert(text.includes('수정된 프롬프트 본문만 반환하세요.') && text.includes('코드 블록 하나에 넣어 주세요.'), '요청문의 지침');
+    assert(calls.student.length === beforeInitial + 1, '요청문 복사 후 자동 실행 없음');
+    await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); });
+    await page.getByRole('button', { name: '요청문 복사' }).click();
+    await page.getByRole('alert').filter({ hasText: '클립보드 접근이 거부되었습니다' }).waitFor();
     await expectFocus('#request-error');
     await page.keyboard.press('Tab');
     await expectFocus('.error-banner button');
     await page.keyboard.press('Enter');
     await expectFocus('#feedback');
-    assert(await page.locator('#prompt').inputValue() === edited, 'Teacher 오류 시 편집 유지');
-    assert(await page.getByLabel('결과에서 아쉬운 점 (선택)').inputValue() === '요청하지 않은 기능을 제거하세요.', 'Teacher 오류 시 피드백 유지');
-    assert(calls.teacher.length === 2, '실패 Teacher 자동 재시도 없음');
+    await page.evaluate(() => { delete navigator.clipboard.writeText; });
+    const edited = '  편집한 한글 프롬프트\n요청한 코드만 작성하세요.  ';
+    await page.locator('#prompt').fill(edited);
+    assert(await page.getByRole('button', { name: '프롬프트 복사' }).count() === 0, '확정 전 프롬프트 복사 미표시');
     studentError = { status: 504, error: { code: 'UPSTREAM_TIMEOUT', message: 'Ollama Student 호출 시간이 초과되었습니다.' } };
     await page.getByRole('button', { name: '하위 모델 재실행' }).click();
     await page.getByRole('alert').filter({ hasText: 'Ollama Student' }).waitFor();
     assert(await card.getAttribute('data-state') === 'failed', '실패 위치 표시');
     assert(await page.locator('#prompt').inputValue() === edited, 'Student 오류 시 편집 유지');
+    // 모델 안내는 이름 옆에 표시
+    const helpBox = await page.locator('#model-help').boundingBox();
+    const labelBox = await page.locator('label[for="student-model"]').boundingBox();
+    assert(helpBox.x > labelBox.x + labelBox.width && Math.abs(helpBox.y - labelBox.y) < labelBox.height, '모델 안내 위치');
     // 실행하지 않은 수정안은 확정 결과의 프롬프트로 내보내지 않음
     await page.getByRole('button', { name: '결과 확정' }).click();
     await page.getByRole('button', { name: '프롬프트 복사' }).click();
@@ -255,7 +219,6 @@ export async function runBrowserE2E(page, origin) {
     assert(calls.student.at(-1).prompt === edited.trim(), '편집 프롬프트 재실행');
     assert((await page.getByRole('article', { name: '직전 결과', exact: true }).innerText()).includes('첫 번째 응답'), '직전 결과 보존');
     assert((await page.getByRole('article', { name: '재실행 결과', exact: true }).innerText()).includes(output), '새 결과 표시');
-    assert(calls.teacher.length === 2, '재실행 Teacher 미호출');
     await page.getByRole('button', { name: '프롬프트 수정', exact: true }).click();
     await page.locator('#prompt').fill('x'.repeat(1000));
     for (const width of [320, 375, 768, 1440]) {
@@ -267,14 +230,15 @@ export async function runBrowserE2E(page, origin) {
     await page.setViewportSize({ width: 375, height: 800 });
     await page.getByRole('link', { name: 'LLM Prompt Optimizer' }).click();
     assert(new URL(page.url()).hash === '#workspace', '로고 클릭');
-    await save.check();
-    await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === 'x'.repeat(1000));
-    // 다른 탭이 임시 저장본을 덮어써도 이 탭은 자기 글을 복원
-    await page.evaluate(() => localStorage.setItem('prompt-optimizer.draft', '다른 탭의 글'));
-    page.once('dialog', dialog => dialog.accept());
+    // 빈 곳을 눌러도 작업 영역 전체에 테두리가 생기지 않음
+    await page.locator('.messages').click({ position: { x: 2, y: 2 } });
+    assert(await page.locator('#workspace').evaluate(el => el === document.activeElement && getComputedStyle(el).outlineStyle === 'none'), '작업 영역 테두리 없음');
+    // 결과가 있으면 새로고침 전에 확인하고 비운 상태로 시작
+    let warned = 0;
+    page.once('dialog', dialog => { warned++; return dialog.accept(); });
     await page.reload();
     await page.waitForFunction(() => document.querySelector('#student-model')?.disabled === false);
-    assert(await page.locator('#prompt').inputValue() === 'x'.repeat(1000), '탭별 임시 저장 복원');
+    assert(warned === 1 && await page.locator('#prompt').inputValue() === '', '새로고침 확인');
     await page.locator('#prompt').fill('');
     await page.evaluate(() => navigator.clipboard.writeText('가'.repeat(8001)));
     await page.locator('#prompt').press('Control+V');
@@ -282,37 +246,7 @@ export async function runBrowserE2E(page, origin) {
     await page.getByRole('button', { name: '새 작업', exact: true }).click();
     await page.getByRole('button', { name: '지우고 새 작업' }).click();
     // 초기화는 확인창이 닫힌 뒤에 실행
-    await page.waitForFunction(() => localStorage.getItem('prompt-optimizer.draft') === null);
-    assert(await savedPrompt() === null && !await save.isChecked(), '새 작업에서 편집본 삭제');
-    // OpenAI 키가 없으면 사용하는 AI에 붙여넣을 요청문을 복사하고, 받은 프롬프트로 재실행
-    teacherReady = false;
-    output = '키 없이 실행한 결과';
-    const teacherBefore = calls.teacher.length;
-    await page.getByRole('button', { name: '모델 새로고침' }).click();
-    await page.getByRole('status').filter({ hasText: '모델 목록을 갱신했습니다.' }).waitFor();
-    await page.locator('#prompt').fill('메모를 요약하세요.');
-    await page.getByRole('button', { name: '하위 모델 실행', exact: true }).click();
-    await page.getByRole('button', { name: '프롬프트 수정', exact: true }).click();
-    await expectPrimary('요청문 복사');
-    assert(await page.getByRole('button', { name: '상위 모델에 수정 요청' }).count() === 0, '키가 없을 때 API 요청 버튼 없음');
-    await page.locator('#feedback').fill('기한을 "따로" 적어 주세요.');
-    await page.getByRole('button', { name: '요청문 복사' }).click();
-    await page.getByRole('status').filter({ hasText: '요청문을 복사했습니다.' }).waitFor();
-    const request = await page.evaluate(() => navigator.clipboard.readText());
-    assert(request.includes('수정된 프롬프트 본문만 반환하세요.'), '요청문의 지침');
-    assert(request.includes('코드 블록 하나에 넣어 주세요.'), '번호가 빠지지 않게 코드 블록 요청');
-    assert(JSON.stringify(JSON.parse(request.slice(request.indexOf('{')))) === JSON.stringify({ model: modelIds[0], prompt: '메모를 요약하세요.', studentOutput: output, feedback: '기한을 "따로" 적어 주세요.' }), '요청문의 데이터');
-    await page.setViewportSize({ width: 320, height: 800 });
-    await expectButtons();
-    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), '요청문 복사 화면 가로 넘침');
-    await page.locator('#prompt').fill('다른 AI가 고친 프롬프트');
-    await expectPrimary('하위 모델 재실행');
-    await page.getByRole('button', { name: '하위 모델 재실행' }).click();
-    await page.getByRole('article', { name: '재실행 결과', exact: true }).waitFor();
-    assert(calls.student.at(-1).prompt === '다른 AI가 고친 프롬프트' && calls.teacher.length === teacherBefore, '붙여넣은 프롬프트 재실행, Teacher 미호출');
-    await page.getByRole('button', { name: '새 작업', exact: true }).click();
-    await page.getByRole('button', { name: '지우고 새 작업' }).click();
-    await page.getByRole('article').first().waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.querySelector('#prompt').value === '');
     available = false;
     await page.getByRole('button', { name: '모델 새로고침' }).click();
     await page.waitForFunction(() => !document.querySelector('#refresh-models').disabled);
@@ -344,10 +278,10 @@ export async function runBrowserE2E(page, origin) {
     await connected;
     await page.getByRole('button', { name: '모델 새로고침' }).waitFor();
     assert(errors.length === 0, `브라우저 예외: ${errors.join(', ')}`);
-    return { result: 'PASS', mode: '모델 조회·Student·Teacher 모의 응답', studentRequests: calls.student.length, teacherRequests: calls.teacher.length, checks: [
-      '본문 바로가기, 키보드 포커스 순서와 테두리, 접근성 트리 입력 이름', '입력 검증, 오류 복구, 임시 저장 선택과 복원 및 삭제',
-      '작업 카드 4단계와 밝은/어두운 테마, 중지/실패 상태', '경과 시간과 중지 후 입력 보존', '기존/신규 모델 최초 실행 및 만족 Teacher 0회',
-      '명시적 수정/중복 차단', '수정안에 따른 주요 버튼 전환', '키 없을 때 요청문 복사와 재실행', '편집/복사/UTF-8 TXT', 'Teacher 429 및 Student 타임아웃 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음', '제목/설명/파비콘/저작권/문서 내 링크', '확정 프롬프트 내보내기, 로고, 404', '화면마다 채워진 버튼 하나, 1280x720 첫 화면의 주요 동작과 버튼 높이 통일',
+    return { result: 'PASS', mode: '모델 조회·Student 모의 응답', studentRequests: calls.student.length, checks: [
+      '본문 바로가기, 키보드 포커스 순서와 테두리, 접근성 트리 입력 이름', '입력 검증, 오류 복구, 새로고침 전 확인',
+      '작업 카드 4단계와 밝은/어두운 테마, 중지/실패 상태', '경과 시간과 중지 후 입력 보존', '기존/신규 모델 최초 실행 및 확정',
+      '중복 제출 차단', '수정안에 따른 주요 버튼 전환', '요청문 복사의 지침과 데이터, 클립보드 거부 복구', 'Student 타임아웃 시 편집 보존', '동일 Student 재실행/비교', '빈 목록과 새 모델 탐색 및 연결 오류', '320/375/768/1440px 가로 오버플로 없음', '제목/설명/파비콘/저작권/문서 내 링크', '확정 프롬프트 복사, 로고, 404', '모델 안내 위치, 작업 영역 테두리 없음', '화면마다 채워진 버튼 하나, 1280x720 첫 화면의 주요 동작과 버튼 높이 통일',
     ] };
   } finally {
     await page.unroute(`${origin}/api/**`, handler);

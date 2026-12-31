@@ -1,10 +1,8 @@
-import { teacherInstructions } from '../../server/src/services/prompt-reviser.ts';
 import type { ProgressHandler } from '../../shared/student-progress';
 
 export type ModelId = string;
 export type StudentModel = { id: ModelId; available: boolean };
 export type StudentResult = { model: ModelId; output: string; prompt: string };
-type Revision = { model: ModelId; prompt: string; studentOutput: string; feedback: string };
 
 // status 0 은 앱 서버에 닿지 못한 경우
 export class RequestError extends Error {
@@ -80,8 +78,8 @@ async function request<T>(path: string, body?: unknown, signal?: AbortSignal, re
 }
 
 export async function getModels() {
-  const data = await request<{ models: StudentModel[]; teacherReady: boolean }>('/models');
-  if (!Array.isArray(data?.models) || typeof data.teacherReady !== 'boolean' || !data.models.every(item =>
+  const data = await request<{ models: StudentModel[] }>('/models');
+  if (!Array.isArray(data?.models) || !data.models.every(item =>
     typeof item?.id === 'string' && item.id.length > 0 && item.id.length <= 255 && typeof item.available === 'boolean')) invalidResponse();
   return data;
 }
@@ -89,15 +87,4 @@ export async function runStudent(model: ModelId, prompt: string, signal: AbortSi
   const data = await request<Omit<StudentResult, 'prompt'>>('/student/run', { model, prompt }, signal, report);
   if (data?.model !== model || typeof data.output !== 'string' || !data.output.trim()) invalidResponse();
   return data;
-}
-export async function revisePrompt(input: Revision, signal?: AbortSignal) {
-  const data = await request<{ revisedPrompt: string; teacherModel: string }>('/prompts/revise', input, signal);
-  if (typeof data?.revisedPrompt !== 'string' || !data.revisedPrompt.trim() || data.revisedPrompt.length > 8000 ||
-    typeof data.teacherModel !== 'string' || !data.teacherModel.trim()) invalidResponse();
-  return data;
-}
-// 키가 없을 때 사용자가 쓰는 AI에 직접 붙여넣는 글. API 요청과 같은 지침과 데이터
-export function revisionText(input: Revision) {
-  // 채팅 화면의 목록을 복사하면 번호가 사라져 코드 블록으로 받음
-  return `${teacherInstructions}\n수정된 프롬프트는 복사할 때 번호와 줄바꿈이 빠지지 않도록 코드 블록 하나에 넣어 주세요.\n\n${JSON.stringify(input, null, 2)}`;
 }

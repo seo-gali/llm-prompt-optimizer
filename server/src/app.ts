@@ -3,10 +3,8 @@ import type { ErrorRequestHandler, RequestHandler, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { Config } from './config.ts';
 import { ApiError } from './errors.ts';
-import { studentRequest, revisionRequest } from './schemas/requests.ts';
+import { studentRequest } from './schemas/requests.ts';
 import { createOllamaClient, type ModelVerifier } from './services/ollama-client.ts';
-import { createPromptReviser } from './services/openai-client.ts';
-import { recordedModels } from './resource-integrity.ts';
 
 function connectionSignal(res: Response) {
   const controller = new AbortController();
@@ -20,7 +18,6 @@ function connectionSignal(res: Response) {
 export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyModel?: ModelVerifier, ollamaTimeoutMs?: number) {
   const app = express();
   const ollama = createOllamaClient(config.ollamaBaseUrl, fetcher, ollamaTimeoutMs, verifyModel);
-  const revise = createPromptReviser(config, fetcher);
   app.disable('x-powered-by');
   app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
@@ -54,7 +51,7 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
 
   app.get('/api/models', async (_req, res) => {
     const models = await ollama.models(connectionSignal(res));
-    if (!res.destroyed) res.json({ models, teacherReady: !!(config.openaiApiKey && config.openaiModel) });
+    if (!res.destroyed) res.json({ models });
   });
   app.post('/api/student/run', serial(async (req, res) => {
     const input = studentRequest.safeParse(req.body);
@@ -70,16 +67,6 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
       if (!res.destroyed) res.write(JSON.stringify(progress) + '\n');
     });
     if (!res.destroyed) res.end(JSON.stringify(result) + '\n');
-  }));
-  app.post('/api/prompts/revise', serial(async (req, res) => {
-    const input = revisionRequest.safeParse(req.body);
-    if (!input.success) throw new ApiError(400, 'INVALID_INPUT', '프롬프트(1~8000자), 직전 결과(1~16000자), 아쉬운 점(4000자 이하)을 확인해 주세요.');
-    const signal = connectionSignal(res);
-    if (!Object.hasOwn(await recordedModels(), input.data.model)) {
-      throw new ApiError(400, 'INVALID_INPUT', '먼저 하위 모델을 실행해 주세요.');
-    }
-    const result = await revise(input.data, signal);
-    if (!res.destroyed) res.json(result);
   }));
 
   const onError: ErrorRequestHandler = (error, _req, res, _next) => {

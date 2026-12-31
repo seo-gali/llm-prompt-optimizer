@@ -111,11 +111,8 @@ export async function checkLoad(createApp, config, output) {
       { model: names[0], prompt: '   ' }, { model: names[0], prompt: 'x'.repeat(8001) }, { model: names[0], prompt: 1 },
       { model: names[0], prompt: 'a', extra: true }, { model: 'x:cloud', prompt: 'a' }, 'x'.repeat(300_000)];
     for (const body of invalid) assert.equal(await status(await run(body)), 400, JSON.stringify(body).slice(0, 60));
-    const escaped = await fetch(origin + '/api/prompts/revise', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: names[0], prompt: 'a' + '\u0001'.repeat(7999), studentOutput: 'a' + '\u0001'.repeat(15999), feedback: 'a' + '\u0001'.repeat(3999) }),
-    });
-    assert.match((await escaped.json()).error.message, /먼저 하위 모델/, '길이 제한 안의 입력은 본문 크기로 거절하지 않음');
+    const escaped = await run({ model: names[0], prompt: 'a' + '\u0001'.repeat(7999) });
+    assert.equal(await status(escaped), 200, '길이 제한 안의 입력은 본문 크기로 거절하지 않음');
 
     for (const path of ['/nope', '/%2e%2e/%2e%2e/.env', '/..%5c..%5cpackage.json']) {
       const response = await fetch(origin + path);

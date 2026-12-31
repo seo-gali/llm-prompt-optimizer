@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LLM Prompt Optimizer · Ollama 프롬프트 비교와 설치 가이드</title>
-  <meta name="description" content="하위 모델의 결과가 아쉬울 때 상위 모델에 프롬프트를 고쳐 달라고 요청하고 다시 실행해 비교합니다. 고객 문의 분류로 따라 하는 네 단계 예시와 Windows 설치 방법을 안내합니다.">
+  <meta name="description" content="하위 모델의 결과가 아쉬울 때 ChatGPT, Gemini, Claude 같은 상위 모델에 프롬프트를 고쳐 달라고 요청하고 다시 실행해 비교합니다. 고객 문의 분류로 따라 하는 네 단계 예시와 Windows 설치 방법을 안내합니다.">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
   <style>
     @font-face { font-family: "Pretendard Variable"; src: url("client/public/fonts/PretendardVariable.woff2") format("woff2"); font-weight: 45 920; font-display: swap }
@@ -61,7 +61,7 @@
     button { border: 0; background: none; color: inherit; padding: 0; font: inherit; letter-spacing: inherit }
     button, summary { cursor: pointer }
     :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px }
-    main:focus { outline-offset: -3px }
+    main, section { outline: none }
     .skip-link { position: fixed; z-index: 3; left: 1rem; top: 1rem; background: var(--panel); padding: .7rem 1rem; transform: translateY(-180%) }
     .skip-link:focus { transform: none }
     .wrap { width: min(72rem, 100% - clamp(2.25rem, 10vw, 8rem)); margin-inline: auto }
@@ -215,7 +215,7 @@
       <div class="wrap">
         <div class="hero-text">
           <h1 id="title"><span>프롬프트</span>를 바꾸면<br><span class="result">결과</span>가 달라질까요?</h1>
-          <p class="intro">내 PC의 하위 모델(Ollama)이 낸 결과가 아쉬우면 상위&nbsp;모델(OpenAI)에 프롬프트를 고쳐 달라고 요청합니다. 고친 프롬프트를 같은 하위 모델에 다시 실행해 결과를 비교합니다.</p>
+          <p class="intro">내 PC의 하위 모델(Ollama)이 낸 결과가 아쉬우면 ChatGPT, Gemini, Claude 같은 상위&nbsp;모델에 프롬프트를 고쳐 달라고 요청합니다. 고친 프롬프트를 같은 하위 모델에 다시 실행해 결과를 비교합니다.</p>
           <div class="buttons">
             <a class="btn" href="#start">설치하기</a>
             <a class="btn secondary" href="#guide">
@@ -225,7 +225,7 @@
             </a>
           </div>
         </div>
-        <div class="hero-art"><img fetchpriority="high" src="assets/prompt-comparison.webp" alt="직전 결과와 재실행 결과를 나란히 비교하는 앱 화면" width="1288" height="1032"></div>
+        <div class="hero-art"><img fetchpriority="high" src="assets/prompt-comparison.webp" alt="직전 결과와 재실행 결과를 나란히 비교하는 앱 화면" width="1288" height="1168"></div>
       </div>
     </section>
     <section id="guide" tabindex="-1" class="guide" aria-labelledby="guide-title">
@@ -237,33 +237,33 @@
           <div id="steps">
             <div class="step">
               <h3><button id="step-1" data-step="1" aria-expanded="true" aria-controls="input"
-                data-image="input" data-alt="고객 문의 여섯 건을 분류하라는 프롬프트와 문의마다 분류가 따로 생긴 하위 모델의 첫 결과">하위 모델에 실행</button></h3>
-              <p id="input">“고객 문의를 분류해서 JSON으로 줘” 아래에 문의 여섯 건을 붙이고 <strong>하위 모델 실행</strong>을 누릅니다. 문의마다 분류가 따로 생겼고, 다시 실행하면 분류 이름과 형식도 달라집니다.</p>
+                data-image="input" data-alt="고객 문의 여섯 건을 분류하라는 프롬프트와 분류 이름을 스스로 정한 하위 모델의 첫 결과">하위 모델에 실행</button></h3>
+              <p id="input">“고객 문의를 분류해서 JSON으로 줘” 아래에 문의 여섯 건을 붙이고 <strong>하위 모델 실행</strong>을 누릅니다. 하위 모델이 분류 이름을 스스로 정했고, 다시 실행하면 이름과 형식이 달라집니다.</p>
             </div>
             <div class="step">
               <h3><button id="step-2" data-step="2" aria-expanded="false" aria-controls="feedback"
                 data-image="feedback" data-alt="하위 모델의 결과를 보면서 아쉬운 점을 적은 화면">상위 모델에 수정 요청</button></h3>
-              <p id="feedback" hidden><strong>프롬프트 수정</strong>을 누르고 아쉬운 점만 적습니다. 고치는 방법은 몰라도 됩니다. <strong>상위 모델에 수정 요청</strong>을 누르면 상위 모델이 원인을 찾아 프롬프트를 고칩니다. OpenAI 키가 없으면 <strong>요청문 복사</strong>를 눌러 사용하는 AI에 붙여넣어 주세요.</p>
+              <p id="feedback" hidden><strong>프롬프트 수정</strong>을 누르고 아쉬운 점만 적습니다. 고치는 방법은 몰라도 됩니다. <strong>요청문 복사</strong>를 누르고 ChatGPT, Gemini, Claude 등에 붙여넣으면 상위 모델이 원인을 찾아 프롬프트를 고쳐 줍니다.</p>
             </div>
             <div class="step">
               <h3><button id="step-3" data-step="3" aria-expanded="false" aria-controls="editor"
                 data-image="editor" data-alt="왼쪽에 상위 모델이 고친 프롬프트, 오른쪽에 원래 프롬프트와 첫 결과가 있는 화면">고친 프롬프트로 재실행</button></h3>
-              <p id="editor" hidden>분류 이름 네 개와 기준, 출력 형식이 추가되었습니다. 결과에서 <strong>사용한 프롬프트</strong>를 펼치면 원래 프롬프트와 비교할 수 있습니다. 확인한 뒤 <strong>하위 모델 재실행</strong>을 누릅니다.</p>
+              <p id="editor" hidden>고쳐 준 프롬프트를 앱에 붙여넣습니다. 분류 이름 네 개와 기준, 출력 형식이 추가되었습니다. 결과에서 <strong>사용한 프롬프트</strong>를 펼치면 원래 프롬프트와 비교할 수 있습니다. 확인한 뒤 <strong>하위 모델 재실행</strong>을 누릅니다.</p>
             </div>
             <div class="step">
               <h3><button id="step-4" data-step="4" aria-expanded="false" aria-controls="comparison"
-                data-image="comparison" data-alt="문의마다 분류가 따로 생긴 직전 결과와 정해진 분류로 묶인 재실행 결과를 나란히 보여 주는 화면">결과 비교와 확정</button></h3>
-              <p id="comparison" hidden>같은 하위 모델의 두 결과입니다. 재실행 결과는 정해 준 이름과 형식을 따릅니다. 실행할 때마다 일부 문의의 분류가 달라질 수 있으니 직접 확인해 주세요. 마음에 들면 <strong>결과 확정</strong>을 누르고 프롬프트를 복사하거나 TXT로 저장합니다.</p>
+                data-image="comparison" data-alt="분류 이름을 스스로 정한 직전 결과와 정해진 분류로 묶인 재실행 결과를 나란히 보여 주는 화면">결과 비교와 확정</button></h3>
+              <p id="comparison" hidden>같은 하위 모델의 두 결과입니다. 재실행 결과는 정해 준 분류 이름과 항목 구성을 따릅니다. 실행할 때마다 일부 문의의 분류가 달라질 수 있으니 직접 확인해 주세요. 마음에 들면 <strong>결과 확정</strong>을 누르고 프롬프트를 복사합니다.</p>
             </div>
           </div>
           <figure>
             <button class="preview" aria-haspopup="dialog" aria-label="앱 예시 화면 확대" aria-describedby="screen">
-              <img src="assets/prompt-input.webp" id="screen" alt="고객 문의 여섯 건을 분류하라는 프롬프트와 문의마다 분류가 따로 생긴 하위 모델의 첫 결과">
+              <img src="assets/prompt-input.webp" id="screen" alt="고객 문의 여섯 건을 분류하라는 프롬프트와 분류 이름을 스스로 정한 하위 모델의 첫 결과">
               <span class="zoom"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
                 <circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6m-3-3v6"/>
               </svg></span>
             </button>
-            <figcaption>하위 모델의 결과는 qwen2.5-coder:7b를 실제로 실행한 것이고, 고친 프롬프트는 OpenAI 대신 Claude가 작성했습니다.</figcaption>
+            <figcaption>하위 모델의 결과는 qwen2.5-coder:7b를 실제로 실행한 것이고, 고친 프롬프트는 Claude가 작성했습니다.</figcaption>
           </figure>
         </div>
       </div>
@@ -293,9 +293,8 @@
         </div>
         <p class="address"><a href="http://127.0.0.1:5173" target="_blank" rel="noopener">로컬 앱 열기 (새 탭)</a><br>마지막 앱 창을 닫으면 5초 뒤 서버가 종료됩니다. 즉시 종료하려면 터미널에서 <kbd>Ctrl+C</kbd>를 눌러 주세요.</p>
         <details>
-          <summary>OpenAI 키는 언제 필요한가요?</summary>
-          <p>하위 모델은 키 없이 실행할 수 있습니다. 앱에서 상위 모델에 바로 수정을 요청하려면 프로젝트 루트의 <code>.env</code>에 <code>OPENAI_API_KEY</code>와 <code>OPENAI_MODEL</code>을 지정하고 서버를 다시 시작해 주세요. 키가 없으면 앱이 만든 요청문을 사용하는 AI에 붙여넣고, 고쳐 준 프롬프트로 재실행할 수 있습니다.</p>
-          <p><strong>상위 모델에 수정 요청</strong>을 누르면 프롬프트, 하위 모델 이름, 직전 결과, 아쉬운 점이 OpenAI로 전송되며 API 비용이 발생할 수 있습니다.</p>
+          <summary>내 프롬프트가 외부로 전송되나요?</summary>
+          <p>앱은 내 PC의 Ollama에만 연결하며 API 키가 필요 없습니다. 요청문은 직접 붙여넣을 때만 해당 서비스로 전달됩니다. 요청문에는 프롬프트, 하위 모델 이름, 직전 결과, 아쉬운 점이 들어 있습니다.</p>
         </details>
         <details>
           <summary>모델을 선택할 수 없거나 해시가 다르다면?</summary>

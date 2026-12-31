@@ -51,7 +51,7 @@ async function results(report) {
       lines.push('- 테스트 로그 미생성');
     }
   }
-  lines.push('- OpenAI 실호출 ' + (report.calls?.openAI === 'disabled' ? '비활성화' : '기록 확인 필요'));
+
   return lines;
 }
 
@@ -75,7 +75,7 @@ async function generate() {
   ];
   if (handoff) {
     lines.push('## 프로젝트와 다음 작업', '',
-      'LLM Prompt Optimizer는 로컬 Student의 답변을 사용자가 평가하고, 요청한 경우에만 Teacher가 수정안을 작성하는 앱이다. 목표는 같은 Student의 직전 결과와 재실행 결과를 비교하는 것이다.', '',
+      'LLM Prompt Optimizer는 로컬 Student의 답변을 사용자가 평가하고, 아쉬우면 앱이 만든 요청문을 상위 모델에 붙여넣어 프롬프트를 고치는 앱이다. 목표는 같은 Student의 직전 결과와 재실행 결과를 비교하는 것이다.', '',
       'React 화면은 client/src/App.tsx, Express API는 server/src/app.ts, 외부 연동은 server/src/services, 무결성 기준은 resource-hashes.json에서 확인한다. 패키지 관리는 프로젝트의 pnpm 실행기를 사용한다.', '',
       'AGENTS.md와 CHATGPT-HANDOFF.md에서 목표와 기존 의사결정을 확인한다. 현재 상태는 소스와 실행 기록을 우선한다.',
       '', '1. `node scripts/pnpm.mjs run env:check`로 로컬 환경을 점검한다.',
@@ -83,7 +83,7 @@ async function generate() {
         ? '2. 최근 통합 검증 이후 변경 여부와 실제 Student 검증 필요성을 확인한다.'
         : '2. 위 실패 원인 또는 미실행 단계를 확인하고 `node scripts/pnpm.mjs run verify:all`로 검증한다.',
       '3. 사용자가 선택한 로컬 Ollama Student로 먼저 실행하고 사용자 평가를 기다린다. 수정안은 사용자가 확인한 뒤 같은 Student로 재실행한다.',
-      '4. 유료 OpenAI 호출과 원격 푸시는 각각 사용자 승인 범위를 확인한다. Pi 파일 작업 여부는 실제 파일과 Git 기록으로 검증한다.', '');
+      '4. 원격 푸시는 사용자 승인 범위를 확인한다. Pi 파일 작업 여부는 실제 파일과 Git 기록으로 검증한다.', '');
   }
   const directory = await mkdtemp(join(root, mode + '-'));
   const path = join(directory, mode + '.md');

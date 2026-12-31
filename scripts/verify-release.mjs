@@ -18,7 +18,7 @@ if (option && (option !== '--student' || !student || !isModelId(student) || extr
 const outputRoot = resolve(projectRoot, '.release-verification');
 await mkdir(outputRoot, { recursive: true });
 const output = await mkdtemp(join(outputRoot, 'run-'));
-const report = { startedAt: new Date().toISOString(), node: process.version, status: 'FAIL', steps: {}, calls: { openAI: 'disabled', ollama: 'not requested' } };
+const report = { startedAt: new Date().toISOString(), node: process.version, status: 'FAIL', steps: {}, calls: { ollama: 'not requested' } };
 const reportFile = join(output, 'report.json');
 let step = 'build';
 let server;
@@ -85,7 +85,7 @@ try {
   assert.match(await home.text(), /<div id="root"><\/div>/);
   const models = await get('/api/models');
   assert.equal(models.status, 200);
-  assert.deepEqual(await models.json(), { models: [fixture, 'local:latest'].map(id => ({ id, available: true })), teacherReady: false });
+  assert.deepEqual(await models.json(), { models: [fixture, 'local:latest'].map(id => ({ id, available: true })) });
   const blocked = await fetch(origin + '/api/student/run', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model: 'vectors:1b', prompt: '벡터 모델 실행 차단' }),

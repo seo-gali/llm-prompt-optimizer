@@ -45,19 +45,19 @@ export default function PromptPanel(props: Props) {
       aria-invalid={invalid} aria-describedby="prompt-note"
       onBlur={() => setInvalid(!prompt.trim())} onChange={event => { setInvalid(false); props.onPrompt(event.target.value); }} />
     {paste.notice}
+    <div className="model-label">
+      <label htmlFor="student-model">하위 모델</label>
+      {help && <span id="model-help" className="hint">{help}</span>}
+    </div>
     <div className="model-row">
-      <div className="model-field">
-        <label htmlFor="student-model">하위 모델</label>
-        <select id="student-model" value={model} aria-describedby={help ? 'model-help' : undefined} disabled={busy || !isNew || loadingModels || !hasModels} onChange={event => props.onModel(event.target.value)}>
-          {!model && <option value="">{loadingModels ? '모델 확인 중…' : '사용 가능한 모델 없음'}</option>}
-          {models.map(({ id, available }) =>
-            <option key={id} value={id} disabled={!available}>{id}{available ? '' : ' (해시 확인 불가)'}</option>)}
-        </select>
-      </div>
+      <select id="student-model" value={model} aria-describedby={help ? 'model-help' : undefined} disabled={busy || !isNew || loadingModels || !hasModels} onChange={event => props.onModel(event.target.value)}>
+        {!model && <option value="">{loadingModels ? '모델 확인 중…' : '사용 가능한 모델 없음'}</option>}
+        {models.map(({ id, available }) =>
+          <option key={id} value={id} disabled={!available}>{id}{available ? '' : ' (해시 확인 불가)'}</option>)}
+      </select>
       {isNew && <button id="refresh-models" className="secondary" type="button" disabled={busy || loadingModels} onClick={props.onRefresh}><Icon name="refresh" />모델 새로고침</button>}
       {mode === 'edit' && runButton}
     </div>
-    {help && <p id="model-help" className="hint">{help}</p>}
     {isNew && <div className="actions run-action">{runButton}</div>}
     {props.children}
   </section>;

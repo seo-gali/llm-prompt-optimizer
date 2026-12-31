@@ -13,25 +13,25 @@
 
 - 프로젝트명: **LLM Prompt Optimizer**.
 - 목적: **하위 LLM 프롬프트 최적화**.
-- 최초 실행은 **로컬 Ollama Student**. Teacher 선행 호출 금지.
+- 최초 실행은 **로컬 Ollama Student**. Teacher에 먼저 요청하지 않는다.
 - Student는 Ollama가 로컬에 설치된 것으로 보고하고 `completion` 기능을 제공하는 모델에서 선택한다. 모델 이름을 코드에 고정하지 않는다.
 - `/api/tags`에 기능 정보가 없으면 `/api/show`에서 확인한다. 임베딩 전용 모델, 원격 모델, 생성 기능을 확인할 수 없는 모델은 제외한다. 실행 시 설치 상태와 기능을 다시 확인한다.
-- Teacher: 외부 OpenAI API. 사용자 개선 요청 시에만 호출.
+- Teacher: 사용자가 직접 여는 ChatGPT, Gemini, Claude 등 외부 AI. 앱은 붙여넣을 요청문만 만들고 외부 AI를 호출하지 않는다.
 - 결과 평가는 사용자가 직접 수행. 자동 평가·자동 최적화 금지.
-- Teacher 수정안은 사용자 확인 후 같은 Student에서 재실행. 자동 재실행 금지.
-- 직전·재실행 결과 비교, 현재 프롬프트 복사·TXT 다운로드 제공.
+- Teacher 수정안은 사용자가 앱에 붙여넣고 확인한 뒤 같은 Student에서 재실행. 자동 재실행 금지.
+- 직전·재실행 결과 비교, 확정한 프롬프트 복사 제공.
 
 ## 3. 구현 원칙
 
-- React + TypeScript + Vite, Node.js + Express + TypeScript, Zod, Ollama HTTP API, OpenAI 공식 SDK.
+- React + TypeScript + Vite, Node.js + Express + TypeScript, Zod, Ollama HTTP API.
 - API 계약은 `docs/plan.md`를 따른다.
-- OpenAI 키는 서버에서만 관리하고 `.env`를 Git에 포함하지 않는다.
+- API 키를 받거나 저장하지 않는다. `.env`를 Git에 포함하지 않는다.
 - Ollama URL은 서버 설정값으로만 관리; 사용자 입력 URL을 그대로 요청하지 않는다.
-- Ollama 및 OpenAI 요청에 타임아웃 적용. Teacher SDK 자동 재시도 비활성화.
+- Ollama 요청에 타임아웃 적용.
 - Student의 로컬 모델 검증과 Ollama 응답 대기를 구분한다. Ollama 생성 진행 시 4분의 대기 시간을 갱신한다. 완료된 답변만 반환하고 중지·실패 시 프롬프트와 직전 결과를 유지한다.
-- 중복 제출 방지; Teacher 요청은 명시적 사용자 동작으로만 발생.
-- Teacher에는 현재 프롬프트, 모델 ID, 직전 결과, 피드백만 전달.
-- 사용자 입력을 Teacher 고정 지침과 분리.
+- 중복 제출 방지.
+- 요청문에는 현재 프롬프트, 모델 ID, 직전 결과, 피드백만 포함.
+- 요청문에서 사용자 입력을 고정 지침과 분리.
 - 모델 성능·최적화 효과를 검증 없이 단정하지 않는다.
 - JS/TS 패키지는 pnpm으로 관리한다. 설치와 실행은 아래의 해시 검증 진입점을 사용한다.
 - 불필요한 가로 스크롤 없는 반응형 화면.
@@ -45,10 +45,10 @@
 - 접근성 트리에서 제목 구조, 컨트롤 이름과 설명, 이미지 대체 텍스트, 단계 변경과 오류 알림을 확인한다. 실제 스크린리더 청취 여부를 별도로 보고한다.
 - 작은 화면과 확대 상태에서 가로 넘침과 포커스 가림을 검사한다. 로딩, 빈 상태, 완료, 중지, 실패 전환과 동작 줄이기 설정을 확인한다.
 - 작업 전 기존 파일 상태 확인. 로컬 환경은 달라졌을 때, Ollama 모델 상태는 실추론이 필요할 때 확인.
-- Student 실행 성공 및 Teacher 미호출 경로 확인.
-- 개선 요청에 한해서 Teacher 호출되는지 확인.
-- Teacher 수정안 편집 후 동일 Student 재실행 확인.
-- 직전 결과 비교, 복사, 다운로드, 오류 처리 E2E 확인.
+- Student 실행 성공과 Ollama 외 외부 호출이 없는지 확인.
+- 요청문 복사의 지침과 데이터 확인.
+- 수정안을 붙여넣은 뒤 동일 Student 재실행 확인.
+- 직전 결과 비교, 복사, 오류 처리 E2E 확인.
 - 실제 API 접근이 불가능하면 모의 테스트와 실호출 미검증을 명확히 구분.
 - 변경 파일, 실행 명령, 검증 결과, 미해결 항목 보고.
 
@@ -71,7 +71,7 @@
 
 1. 최초 설치 또는 의존성 변경 후 `node scripts/pnpm.mjs install`을 실행한다. 로컬 pnpm 저장소에 모든 패키지가 있으면 `node scripts/pnpm.mjs install --offline`을 사용할 수 있다. 설치 스크립트는 고정 pnpm 배포 파일과 잠금 파일·워크스페이스 설정의 해시를 비교하고, 잠금 파일을 고정한 채 패키지 설치 스크립트를 비활성화하여 설치한 다음 실제 파일을 대조한다.
 2. 코드 수정 후 `node scripts/pnpm.mjs run verify:release`를 실행한다. 의존성 검증 → 클라이언트·서버 빌드 → 루프백 임시 포트에서 빌드본 기동 → `/`와 `/api/models` 확인 → 모의 API로 브라우저 E2E → 서버·브라우저 종료 순으로 실행한다. 단계가 실패하면 종료 코드는 0이 아니며 `.release-verification/run-*/report.json`에 실패 단계, 검사 결과, 빌드 산출물 SHA-256을 남긴다.
-3. 로컬 Ollama에 `completion` 기능을 제공하는 모델이 설치되어 있고 실추론 검증이 필요한 경우 `node scripts/pnpm.mjs run verify:release --student <설치된 모델:태그>`를 실행한다(예: `granite4.2:3b`). 실행 중인 Ollama에서 지정한 모델만 검사하며, 앱의 모델 원본과 API digest 검증을 거친다. 실추론 결과는 모의 E2E와 별도로 기록한다. 자동화에서 OpenAI 유료 API는 호출하지 않는다.
+3. 로컬 Ollama에 `completion` 기능을 제공하는 모델이 설치되어 있고 실추론 검증이 필요한 경우 `node scripts/pnpm.mjs run verify:release --student <설치된 모델:태그>`를 실행한다(예: `granite4.2:3b`). 실행 중인 Ollama에서 지정한 모델만 검사하며, 앱의 모델 원본과 API digest 검증을 거친다. 실추론 결과는 모의 E2E와 별도로 기록한다.
 4. 검증된 빌드본을 직접 확인할 때는 `node scripts/pnpm.mjs start`로 실행하고 `http://127.0.0.1:3001`에 접속한다. 코드 수정 중에는 `node scripts/pnpm.mjs run dev`를 사용한다. 이 절차의 실행 대상은 로컬 앱이며 외부 공개 배포와 Git push는 별도 지시가 필요하다.
 
 ## 7. 상황별 작업 자동화

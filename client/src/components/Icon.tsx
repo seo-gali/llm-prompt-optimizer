@@ -3,7 +3,6 @@ const paths = {
   refresh: 'M20 4v6h-6m6 0a8.3 8.3 0 1 0-.8 6',
   run: 'M6 4v16l13-8Z',
   copy: 'M9 9h11v12H9zM5 15H3V3h12v2',
-  download: 'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
   check: 'm5 12 4 4L19 6',
 };
 

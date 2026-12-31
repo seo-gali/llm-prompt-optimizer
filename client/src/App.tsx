@@ -1,17 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { RequestError, revisePrompt, revisionText, type StudentResult } from './api';
+import { RequestError, type StudentResult } from './api';
 import ConfirmNewTask from './components/ConfirmNewTask';
-import ExportPanel from './components/ExportPanel';
+import Icon from './components/Icon';
 import PromptPanel from './components/PromptPanel';
 import ResultComparison from './components/ResultComparison';
 import TeacherRequest from './components/TeacherRequest';
 import WorkspaceHeader from './components/WorkspaceHeader';
-import { readDraft, useDraft } from './hooks/useDraft';
 import { useModels } from './hooks/useModels';
 import { useStudentRun } from './hooks/useStudentRun';
+import { revisionText } from './revision-text';
 
-const revising = '상위 모델 수정 요청';
-const recoveryLabels: Record<string, string> = { 'refresh-models': '모델 선택으로 이동', download: '다운로드로 이동' };
+const recoveryLabels: Record<string, string> = { 'refresh-models': '모델 선택으로 이동', 'copy-prompt': '복사 버튼으로 이동' };
 
 function message(cause: unknown) {
   if (cause instanceof Error && ['TimeoutError', 'AbortError'].includes(cause.name)) return '요청 시간이 초과되었습니다. 연결 상태를 확인해 주세요.';
@@ -19,8 +18,7 @@ function message(cause: unknown) {
 }
 
 export default function App() {
-  const [restored] = useState(readDraft);
-  const [prompt, setPrompt] = useState(restored ?? '');
+  const [prompt, setPrompt] = useState('');
   const [current, setCurrent] = useState<StudentResult | null>(null);
   const [previous, setPrevious] = useState<StudentResult | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -28,14 +26,12 @@ export default function App() {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [recovery, setRecovery] = useState('');
-  const [notice, setNotice] = useState(restored ? '작성하던 프롬프트를 복원했습니다.' : '');
+  const [notice, setNotice] = useState('');
   const [focusTarget, focus] = useState('');
   const inFlight = useRef(false);
-  const teacherRequest = useRef<AbortController | null>(null);
   const confirmDialog = useRef<HTMLDialogElement>(null);
   const catalog = useModels();
   const student = useStudentRun();
-  const draft = useDraft(prompt, restored !== null);
   // 확정 후에는 확정한 결과를 만든 프롬프트를 보여 주고 내보냄
   const shownPrompt = current && decision === 'satisfied' ? current.prompt : prompt;
 
@@ -86,7 +82,7 @@ export default function App() {
     setError('');
     setNotice('');
     try { await action(); } catch (cause) {
-      // 앱 서버 끊김과 동시 실행 거절은 Ollama·OpenAI 오류로 표시하지 않음
+      // 앱 서버 끊김과 동시 실행 거절은 Ollama 오류로 표시하지 않음
       const own = cause instanceof RequestError && (cause.status === 0 || cause.status === 429);
       showError(own ? message(cause) : `${source} 오류. ${message(cause)}`, target);
     }
@@ -115,40 +111,24 @@ export default function App() {
     });
   }
 
-  function revise() {
-    if (!current || !prompt.trim() || current.output.length > 16000) return;
-    void perform(revising, 'feedback', async () => {
-      const controller = new AbortController();
-      teacherRequest.current = controller;
-      focus('stop-teacher');
-      let result;
-      try {
-        result = await revisePrompt({ model: current.model, prompt, studentOutput: current.output, feedback }, controller.signal);
-      } catch (cause) {
-        if (!controller.signal.aborted) throw cause;
-        setNotice('수정 요청을 중지했습니다. 이미 전달된 요청은 과금될 수 있습니다.');
-        focus('feedback');
-        return;
-      }
-      setPrompt(result.revisedPrompt);
-      setNotice(`상위 모델(${result.teacherModel})이 프롬프트를 고쳤습니다. 확인한 뒤 재실행해 주세요.`);
-      focus('prompt');
-    });
+  async function copy(text: string, done: string, target: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setError('');
+      setNotice(done);
+    } catch { showError('클립보드 접근이 거부되었습니다. 브라우저에서 클립보드 권한을 허용한 뒤 다시 시도해 주세요.', target); }
   }
 
-  async function copyRequest() {
+  function copyRequest() {
     if (!current) return;
-    try {
-      await navigator.clipboard.writeText(revisionText({ model: current.model, prompt, studentOutput: current.output, feedback }));
-      setError('');
-      setNotice('요청문을 복사했습니다. 사용하는 AI에 붙여넣어 주세요.');
-    } catch { showError('클립보드 접근이 거부되었습니다. 브라우저에서 클립보드 권한을 허용한 뒤 다시 시도해 주세요.', 'feedback'); }
+    void copy(revisionText({ model: current.model, prompt, studentOutput: current.output, feedback }),
+      '요청문을 복사했습니다. ChatGPT, Gemini, Claude 등에 붙여넣어 주세요.', 'feedback');
   }
 
   function decide(next: 'improve' | 'satisfied') {
     setDecision(next);
     setNotice(next !== 'satisfied' ? '' : prompt.trim() !== current?.prompt
-      ? '결과를 확정했습니다. 실행하지 않은 수정 내용은 복사와 TXT에서 제외됩니다.'
+      ? '결과를 확정했습니다. 실행하지 않은 수정 내용은 복사에서 제외됩니다.'
       : '결과를 확정했습니다.');
     focus(next === 'satisfied' ? 'copy-prompt' : 'feedback');
   }
@@ -164,7 +144,6 @@ export default function App() {
 
   function newTask() {
     if (inFlight.current || catalog.inFlight.current) return;
-    if (draft.enabled) draft.toggle(false);
     student.reset();
     setPrompt(''); setCurrent(null); setPrevious(null);
     setFeedback(''); setDecision('pending');
@@ -175,15 +154,14 @@ export default function App() {
 
   const step = !current ? 0 : decision === 'pending' ? 1 : decision === 'improve' ? 2 : 3;
   const locked = !!busy;
-  const outputTooLong = !!current && current.output.length > 16000;
-  // 고친 프롬프트가 있으면 재실행, 없으면 상위 모델 요청이 주요 동작
-  const rerunNext = !!current && !!prompt.trim() && prompt.trim() !== current.prompt || catalog.teacherReady && outputTooLong;
+  // 고친 프롬프트가 있으면 재실행, 없으면 요청문 복사가 주요 동작
+  const rerunNext = !!current && !!prompt.trim() && prompt.trim() !== current.prompt;
   return <div className="app-shell">
     <a className="skip-link" href="#workspace">본문 바로가기</a>
     <WorkspaceHeader disabled={locked || catalog.loading} onNew={requestNewTask} step={step} skippedEdit={!previous} />
     <main id="workspace" tabIndex={-1}>
       <div className="messages">
-        <p role="status">{busy === revising ? `${busy} 중…` : notice}</p>
+        <p role="status">{notice}</p>
         {error && <div className="error-banner">
           <p id="request-error" tabIndex={-1} role="alert">{error}</p>
           <button className="secondary" onClick={() => { setError(''); focus(recovery); }}>{recoveryLabels[recovery] ?? '입력으로 돌아가기'}</button>
@@ -194,11 +172,11 @@ export default function App() {
           prompt={shownPrompt} busy={locked} loadingModels={catalog.loading} modelsFailed={catalog.failed} failureShown={catalog.failed && !!error}
           onModel={catalog.setModel} onPrompt={value => { student.clearFailed(); setPrompt(value); }} onRun={run} onRefresh={() => void refreshModels(true)}
           runPrimary={!current || rerunNext}
-          request={current && decision === 'improve' && <TeacherRequest feedback={feedback} busy={locked} revising={busy === revising}
-            ready={catalog.teacherReady} primary={!rerunNext} outputTooLong={outputTooLong} noPrompt={!prompt.trim()}
-            onFeedback={setFeedback} onRevise={revise} onCopy={() => void copyRequest()} onStop={() => teacherRequest.current?.abort()} />}>
-          <ExportPanel prompt={shownPrompt} busy={locked} primary={decision === 'satisfied'} saveDraft={draft.enabled} storageError={draft.error}
-            onSaveDraft={draft.toggle} onNotice={setNotice} onError={showError} />
+          request={current && decision === 'improve' && <TeacherRequest feedback={feedback} busy={locked} primary={!rerunNext} noPrompt={!prompt.trim()}
+            onFeedback={setFeedback} onCopy={copyRequest} />}>
+          {decision === 'satisfied' && <div className="actions run-action">
+            <button id="copy-prompt" onClick={() => void copy(shownPrompt, '프롬프트를 복사했습니다.', 'copy-prompt')}><Icon name="copy" />프롬프트 복사</button>
+          </div>}
         </PromptPanel>
         <ResultComparison previous={previous} current={current} store={student.store} onStop={student.stop}>
           <div className="actions">

@@ -20,17 +20,11 @@ export async function checkDisconnect(browser, createApp, config, model) {
     }
     if (path === '/api/tags') return Response.json({ models: [{ name: model, digest }, { name: 'other:latest', digest }] });
     if (path === '/api/show') return Response.json({ capabilities: ['completion'] });
-    if (path === '/api/chat') return Response.json({ message: { content: '첫 답변' }, done: true });
-    assert.equal(path, '/v1/responses');
-    return Response.json({
-      id: 'resp_test', object: 'response', status: 'completed',
-      output: [{ type: 'message', id: 'msg_test', status: 'completed', role: 'assistant',
-        content: [{ type: 'output_text', text: '다시 요청한 결과', annotations: [] }] }],
-    });
+    assert.equal(path, '/api/chat');
+    return Response.json({ message: { content: '첫 답변' }, done: true });
   };
   const context = await browser.newContext({ serviceWorkers: 'block' });
-  const app = createApp({ ...config, openaiApiKey: 'test-only-key', openaiModel: 'test-teacher' },
-    fetcher, async () => digest);
+  const app = createApp(config, fetcher, async () => digest);
   const server = listenLocal(app, 0);
   try {
     await once(server, 'listening');
@@ -44,11 +38,6 @@ export async function checkDisconnect(browser, createApp, config, model) {
       await page.locator('#student-model').selectOption(model);
       await page.locator('#prompt').fill('간단히 답하세요.');
       return page;
-    }
-    async function edit(page) {
-      await button(page, '하위 모델 실행');
-      await button(page, '프롬프트 수정');
-      await page.locator('#feedback').fill('더 짧게 답하세요.');
     }
     const cancelled = [];
     async function disconnect(page, path, action) {
@@ -82,18 +71,9 @@ export async function checkDisconnect(browser, createApp, config, model) {
     await disconnect(await open(), '/api/tags', '모델 새로고침');
     await disconnect(await open(), '/api/show', '모델 새로고침');
     await disconnect(await open(), '/api/chat', '하위 모델 실행');
-    const page = await open();
-    await edit(page);
-    await edit(other);
-    assert(!calls.includes('/v1/responses'));
-    await disconnect(page, '/v1/responses', '상위 모델에 수정 요청');
-    // 아쉬운 점을 비워도 실제 서버가 요청을 받음
-    await other.locator('#feedback').fill('');
-    await button(other, '상위 모델에 수정 요청');
-    // 수정 칸은 늘 있으므로 수정안이 채워질 때까지 대기
-    await other.waitForFunction(() => document.querySelector('#prompt')?.value === '다시 요청한 결과');
-    assert.equal(await other.locator('#prompt').inputValue(), '다시 요청한 결과');
-    assert.equal(calls.filter(path => path === '/v1/responses').length, 2);
+    // 끊긴 요청 뒤에도 다른 탭은 바로 실행
+    await button(other, '하위 모델 실행');
+    await other.locator('.result').waitFor();
     await other.close();
     const connected = tracking();
     const reopened = await open();
@@ -106,7 +86,7 @@ export async function checkDisconnect(browser, createApp, config, model) {
     await closed;
     const shutdownMs = Math.round(performance.now() - started);
     assert(shutdownMs >= 4900 && !server.listening, '마지막 탭 종료 유예 시간');
-    return { result: 'PASS', upstream: 'mock', cancelled, nextTeacher: 'PASS', reopen: 'PASS',
+    return { result: 'PASS', upstream: 'mock', cancelled, nextRun: 'PASS', reopen: 'PASS',
       tabHandoff: 'PASS', reload: 'PASS', shutdownMs };
   } finally {
     await context.close();
