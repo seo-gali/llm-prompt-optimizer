@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
+import { request } from 'node:http';
 import { mkdir, mkdtemp, open, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
 import { checkBrowser } from './browser.mjs';
@@ -96,9 +97,19 @@ try {
   });
   assert.equal(denied.status, 400);
   assert(!denied.headers.has('access-control-allow-origin'));
+  for (const path of ['/', '/api/models']) {
+    const rebound = request(origin + path, { headers: { Host: 'untrusted.example' }, signal: AbortSignal.timeout(5000) }).end();
+    const [response] = await once(rebound, 'response');
+    response.resume();
+    assert.equal(response.statusCode, 400);
+  }
+  for (const response of [home, models, denied]) {
+    assert.match(response.headers.get('content-security-policy') ?? '', /default-src 'self'.*frame-ancestors 'none'/);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+  }
   const ids = [models, blocked, denied].map(response => response.headers.get('x-request-id'));
   assert(ids.every(id => id && /^[a-f0-9-]{36}$/.test(id)) && new Set(ids).size === ids.length);
-  report.steps.http = { result: 'PASS', root: home.status, models: models.status, ollama: 'mock', deniedOrigin: denied.status, uniqueRequestIds: ids.length };
+  report.steps.http = { result: 'PASS', root: home.status, models: models.status, ollama: 'mock', deniedOrigin: denied.status, deniedHost: 400, securityHeaders: true, uniqueRequestIds: ids.length };
 
   step = 'slowStudent';
   const { checkSlowStudent } = await import('../tests/slow-student-e2e.js');

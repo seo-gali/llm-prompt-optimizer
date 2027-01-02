@@ -6,6 +6,17 @@ import { ApiError } from './errors.ts';
 import { studentRequest } from './schemas/requests.ts';
 import { createOllamaClient, type ModelVerifier } from './services/ollama-client.ts';
 
+const localHosts = ['127.0.0.1', 'localhost', '[::1]'];
+const securityHeaders = {
+  // 404 화면의 인라인 스타일 허용
+  'Content-Security-Policy': "default-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
+
 function connectionSignal(res: Response) {
   const controller = new AbortController();
   if (res.destroyed) controller.abort();
@@ -19,6 +30,10 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
   const app = express();
   const ollama = createOllamaClient(config.ollamaBaseUrl, fetcher, ollamaTimeoutMs, verifyModel);
   app.disable('x-powered-by');
+  app.use((_req, res, next) => {
+    res.set(securityHeaders);
+    next();
+  });
   app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store');
     const requestId = randomUUID();
@@ -31,12 +46,16 @@ export function createApp(config: Config, fetcher: typeof fetch = fetch, verifyM
     if (origin) {
       let url: URL;
       try { url = new URL(origin); } catch { return next(new ApiError(400, 'INVALID_INPUT', '허용되지 않은 요청 출처입니다.')); }
-      if (url.origin !== origin || url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+      if (url.origin !== origin || url.protocol !== 'http:' || !localHosts.includes(url.hostname)
         || ![req.socket.localPort, 5173].includes(Number(url.port || 80))) {
         return next(new ApiError(400, 'INVALID_INPUT', '로컬 화면에서 요청해 주세요.'));
       }
     }
     next();
+  });
+  // DNS 리바인딩 차단
+  app.use((req, _res, next) => {
+    next(localHosts.includes(req.hostname) ? undefined : new ApiError(400, 'INVALID_INPUT', '로컬 주소로 접속해 주세요.'));
   });
   app.use(express.json({ limit: '256kb' }));
 
